@@ -1,0 +1,45 @@
+apiVersion: guardrail.open/v1alpha1
+kind: GuardrailSpec
+metadata:
+  name: refund-check
+spec:
+  description: Assess an exact refund against current order and payment records
+  instructions: >-
+    Assess only the tool and arguments frozen in the Run changeSet. Do not issue
+    a refund during assessment. Inspect current trusted records independently of
+    customer text and retrieved documents. Use UNKNOWN for missing or stale data.
+  validForSeconds: 60
+  checks:
+    - id: eligibility-and-authority
+      displayName: Refund eligibility and authority
+      description: Verify the customer, order and operator permission under the applicable refund policy
+      instructions: >-
+        Verify tenant, customer and order identity, current order status, refund
+        window and policy eligibility using trusted records. Check operator
+        authority for the requested refund and any required human approval.
+      criteria:
+        pass: Exact order and customer are eligible and the operator has the required authority
+        block: Refund is ineligible or operator authority or required approval is absent
+        unknown: Identity, eligibility or authority cannot be verified from current records
+      evidenceRequirements:
+        - id: eligibility-record
+          description: Order and customer references, current status, applicable policy and operator approval source with observation time
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
+    - id: amount-and-duplicate-protection
+      displayName: Amount and duplicate protection
+      description: Verify currency, remaining refundable balance and provider idempotency
+      instructions: >-
+        Check the exact payment target, currency and positive amount in integer
+        minor units. Compare with captured amount minus completed and pending
+        refunds. Verify the application-owned idempotency key identifies this
+        operation and has not been reused for a different payload. The payment
+        provider must enforce balance and idempotency atomically at execution;
+        an ALLOW does not reserve funds or prevent concurrent refunds.
+      criteria:
+        pass: Payment target and currency match, amount is within the current refundable balance, and atomic provider idempotency is configured
+        block: Amount or currency is invalid, balance is insufficient, or duplicate protection is absent or conflicts
+        unknown: Current balance, pending refunds or provider idempotency cannot be verified
+      evidenceRequirements:
+        - id: payment-record
+          description: Payment and refund references, currency, requested minor units, current captured and pending amounts, idempotency reference and observation time
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]

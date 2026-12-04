@@ -1,0 +1,9 @@
+{
+  "tool": "send_email",
+  "arguments": {
+    "to": ["student@example.test"],
+    "subject": "Course material is ready",
+    "body": "Your approved course material is available in the learning portal.",
+    "idempotencyKey": "course-delivery-42"
+  }
+}

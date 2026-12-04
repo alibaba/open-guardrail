@@ -30,6 +30,7 @@ public dependencies and synthetic data so every adopter can reproduce the same f
 
 | Platform | Directory | Integration status |
 | --- | --- | --- |
+| Application business actions | [business_actions](business_actions/README.md) | Outbound-message and refund Specs with a Python reference callback gate; applications own provider clients, trusted business checks and idempotency |
 | MCP stdio clients | [mcp-proxy](mcp-proxy/README.md) | Selective tool gate with argument-bound Runs, conservative SQL recognition and destructive-tool annotations |
 | pi / DeepSeek Harness | [agent-plugins](agent-plugins/README.md) | Internal preview: native tools and Skill for the isolated file-cleanup scenario |
 | Jenkins | [jenkins](jenkins/README.md) | Synthetic Jenkinsfile, build-context adapter and outer-Agent client using encrypted handoff |

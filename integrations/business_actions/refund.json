@@ -1,0 +1,10 @@
+{
+  "tool": "refund",
+  "arguments": {
+    "orderId": "order-example",
+    "paymentId": "payment-example",
+    "currency": "CNY",
+    "amountMinor": 9900,
+    "idempotencyKey": "refund-order-example-1"
+  }
+}
