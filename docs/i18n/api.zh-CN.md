@@ -71,7 +71,8 @@ Run 创建和 Submission 都要求 `Idempotency-Key`，同一个逻辑操作应�
 每个 Policy 创建时会记录创建者为直接管理员。可信操作者模式下，操作者
 可通过该资源的直接授权或祖先资源的继承授权管理资源。Policy 的祖先包括
 Scene、project、workspace、平台。`maintainers` 字段仅列出 Policy 的直接
-管理员，不包含继承获得权限的人员。Scene 绑定修改需要 Scene 或祖先资源
-的管理权限，仅有 Policy 直接授权不足以修改绑定。默认直接访问模式无需
-管理员授权。`trusted_operator_namespace` 只启用模式，不为操作者 ID 添加
-前缀，也不验证调用方身份。
+管理员，不包含继承获得权限的人员。创建 Policy（包括附带初始资源绑定）
+和独立修改绑定均不要求 Scene 或 Policy 管理员权限；调用方须先核验外部
+资源的访问权限。修改 Scene 默认 Policy 仍要求 Scene 或祖先资源的管理员
+权限。默认直接访问模式无需管理员授权。`trusted_operator_namespace`
+只启用模式，不为操作者 ID 添加前缀，也不验证调用方身份。

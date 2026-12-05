@@ -133,9 +133,10 @@ func testResourceAdminInheritanceAndIsolation(t *testing.T, driver string) {
 	if err != nil || !created || !slices.Equal(sibling.Maintainers, []string{"policy-admin"}) {
 		t.Fatalf("policy admin could not create unbound sibling: %+v %v", sibling, err)
 	}
-	if _, _, err := service.CreatePolicy(ctx, policyAdmin, "recovery", "Bound", "bound",
-		resource.Reference{Kind: "application", ID: "7"}); !errors.Is(err, spec.ErrForbidden) {
-		t.Fatalf("policy admin created a resource binding without scene administration: %v", err)
+	bound, created, err := service.CreatePolicy(ctx, policyAdmin, "recovery", "Bound", "bound",
+		resource.Reference{Kind: "application", ID: "7"})
+	if err != nil || !created || !slices.Equal(bound.Maintainers, []string{"policy-admin"}) {
+		t.Fatalf("policy admin could not create bound sibling: %+v %v", bound, err)
 	}
 	viewer := owner
 	viewer.ActorID = "viewer"
@@ -153,7 +154,7 @@ func testResourceAdminInheritanceAndIsolation(t *testing.T, driver string) {
 	if ids, err := service.ListResourceAdmins(ctx, scene); err != nil || !slices.Equal(ids, []string{"scene-admin"}) {
 		t.Fatalf("direct scene admins: %v %v", ids, err)
 	}
-	if ids, err := service.ListAdminResources(ctx, "policy-admin", spec.ResourcePolicy); err != nil || len(ids) != 2 || !slices.Contains(ids, first.Policy.ID) || !slices.Contains(ids, sibling.ID) {
+	if ids, err := service.ListAdminResources(ctx, "policy-admin", spec.ResourcePolicy); err != nil || len(ids) != 3 || !slices.Contains(ids, first.Policy.ID) || !slices.Contains(ids, sibling.ID) || !slices.Contains(ids, bound.ID) {
 		t.Fatalf("reverse lookup: %v %v", ids, err)
 	}
 	if ok, err := service.CanAdmin(ctx, policyAdmin, spec.PolicyChain(owner, "recovery", first.Policy.ID)); err != nil || !ok {

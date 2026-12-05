@@ -88,6 +88,23 @@ func TestTrustedOperatorSeparatesSpecMaintainers(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &bobPolicy); err != nil || !bobPolicy.CanMaintain("100002") || bobPolicy.CanMaintain("100001") {
 		t.Fatalf("new policy should belong to its creator: %s: %v", created.Body.String(), err)
 	}
+	boundCreated := call("POST", "/api/v1alpha1/scenes/recovery/policies", "100002", map[string]any{
+		"name":     "Bob's Bound Spec",
+		"resource": map[string]string{"kind": "application", "id": "7"},
+	}, func(r *http.Request) {
+		r.Header.Set("Idempotency-Key", "bob-bound-policy")
+	})
+	expect(boundCreated, 201)
+	var bobBoundPolicy spec.Policy
+	if err := json.Unmarshal(boundCreated.Body.Bytes(), &bobBoundPolicy); err != nil || !bobBoundPolicy.CanMaintain("100002") || bobBoundPolicy.CanMaintain("100001") {
+		t.Fatalf("new bound policy should belong to its creator: %s: %v", boundCreated.Body.String(), err)
+	}
+	expect(call("PUT", "/api/v1alpha1/scenes/recovery/bindings/application/7", "100002", map[string]string{"policyId": bobPolicy.ID}, nil), 200)
+	expect(call("DELETE", "/api/v1alpha1/scenes/recovery/bindings/application/7", "100002", nil, nil), 204)
+	expect(call("PUT", "/api/v1alpha1/scenes/recovery/default-policy", "100002", map[string]any{
+		"policyId":                bobPolicy.ID,
+		"expectedDefaultPolicyId": scene.Policy.ID,
+	}, nil), 403)
 	aPath := "/api/v1alpha1/policies/" + scene.Policy.ID
 	expect(call("PUT", aPath+"/draft", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)
 	expect(call("POST", aPath+"/revisions", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)

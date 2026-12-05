@@ -38,9 +38,10 @@ Alternatively, `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`
 with `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`;
 then create a Run with a matching `policySelection.resources` entry and no
 `policySelection.revisionId`.
-`allowDraft` only permits creating that pinned binding. In trusted-operator mode,
-the caller must be a Scene or ancestor administrator; without `allowDraft`,
-binding a Draft is rejected. Unbound resources and active-Revision bindings
+`allowDraft` only permits creating that pinned binding. Binding writes in
+trusted-operator mode do not require Scene or Policy administration; the caller
+must authorize access to the external resource. Without `allowDraft`, binding
+a Draft is rejected. Unbound resources and active-Revision bindings
 continue to select published Revisions. The Draft must be valid when the Run is
 created. The Run freezes its YAML, canonical Spec and digest at creation, while
 the Draft itself remains editable. Later Draft edits or publication do not change

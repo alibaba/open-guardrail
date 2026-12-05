@@ -20,16 +20,20 @@
   for a new database.
 
 - Resource administrators now inherit management rights from platform,
-  workspace, project and Scene to Policy. Creating or changing another
-  operator's Policy, Scene settings or bindings can now return 403 unless the
-  caller manages that Scene or an ancestor. Existing Policy maintainer API
-  fields remain available.
+  workspace, project and Scene to Policy. Changing another operator's Policy
+  or Scene settings can return 403 unless the caller manages that resource or
+  an ancestor. Existing Policy maintainer API fields remain available.
+- Policy creation, including creation with an initial resource binding, and
+  independent binding writes do not require Scene or Policy administration.
+  Integrations must authorize access to external resources before writing
+  bindings. Changing the Scene default Policy still requires Scene or ancestor
+  administration.
 - This first user version starts with a new SQLite or PostgreSQL database.
   Historical development schemas are outside the supported setup path. The
   HTTP API updates direct Policy administrators; ancestor grants are available
-  to service integrations but have no HTTP management endpoint. Binding writes
-  require Scene or ancestor administration. Workspace-scoped audit queries do
-  not return platform-level administrator events.
+  to service integrations but have no HTTP management endpoint.
+  Workspace-scoped audit queries do not return platform-level administrator
+  events.
 - Trusted-operator actor IDs use the supplied `operator` directly;
   `trusted_operator_namespace` does not prefix them.
 - Run Submission top-level and Check summaries now accept up to 8192 UTF-16

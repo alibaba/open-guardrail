@@ -24,7 +24,7 @@ Content-Type: application/json
 {"sceneKey":"recovery","changeSet":{},"policySelection":{"revisionId":"<draft-id>"}}
 ```
 
-也可调用 `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`，提交 `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`，然后创建带匹配 `policySelection.resources`、不带 `policySelection.revisionId` 的 Run。`allowDraft` 只用于允许创建指向草稿的固定绑定；在可信操作人模式下，调用人还须是该 Scene 或祖先资源的管理员。省略 `allowDraft` 时，绑定草稿会被拒绝。未绑定资源和跟随激活修订的绑定仍选择已发布修订。创建 Run 时草稿必须有效；Run 冻结当时的 YAML、规范化 Spec 和摘要，草稿本身仍可继续编辑，后续编辑或发布不会改变已有 Run 的评估输入。
+也可调用 `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`，提交 `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`，然后创建带匹配 `policySelection.resources`、不带 `policySelection.revisionId` 的 Run。`allowDraft` 只用于允许创建指向草稿的固定绑定；可信操作人模式下的绑定写不要求 Scene 或 Policy 管理员权限，但调用方须核验外部资源的访问权限。省略 `allowDraft` 时，绑定草稿会被拒绝。未绑定资源和跟随激活修订的绑定仍选择已发布修订。创建 Run 时草稿必须有效；Run 冻结当时的 YAML、规范化 Spec 和摘要，草稿本身仍可继续编辑，后续编辑或发布不会改变已有 Run 的评估输入。
 
 创建请求还可独立传入顶层 `references`，每项仅含 `kind`、`id`。最多 100 个不同的 `(kind, id)`；它们只用于冻结关联和反查，不参与策略选择、所有权或授权判断。v1alpha1 已删除旧的顶层 `resources` 和 `policyRevisionRef`；升级前调用方需迁移到 `policySelection`，旧字段会返回 400。
 

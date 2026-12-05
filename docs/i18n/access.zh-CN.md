@@ -31,5 +31,8 @@ guardrailctl run submit run_EXAMPLE --submission ./submission.json   --submissio
 `trusted_operator_namespace` 启用纯 API 操作者模式。服务直接使用传入的
 `operator` 作为身份标识；配置值不添加前缀，也不验证身份。接入方应在传入
 操作者 ID 前完成身份验证。资源管理员权限从平台、workspace、project、
-Scene 向 Policy 继承。Policy 的 `maintainers` 仅列出直接管理员；修改
-Scene 绑定需要 Scene 或祖先资源的管理权限。
+Scene 向 Policy 继承。Policy 的 `maintainers` 仅列出直接管理员。创建
+Policy（包括附带初始资源绑定）和独立修改绑定均不要求 Scene 或 Policy
+管理员权限；接入方调用绑定写接口前须核验外部资源的访问权限，以及选择或
+移除其保护 Policy 的权限。修改 Scene 默认 Policy 等 Scene 级管理操作仍
+要求 Scene 或祖先资源的管理员权限。
