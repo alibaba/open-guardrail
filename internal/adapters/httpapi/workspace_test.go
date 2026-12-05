@@ -89,7 +89,7 @@ func TestRegisteredWorkspaceIsolation(t *testing.T) {
 	expect(call("GET", "/api/v1alpha1/scenes", "alice", "team-sandbox", "", "", nil), 200)
 	expect(call("GET", "/api/v1alpha1/scenes/history", "alice", "team-sandbox", "", "", nil), 404)
 	expect(call("POST", "/api/v1alpha1/scenes/recovery:initialize", "alice", "team-sandbox", "init-team", "", init), 201)
-	expect(call("POST", "/api/v1alpha1/scenes/recovery/policies", "bob", "team-sandbox", "team-policy", "", map[string]string{"name": "Other"}), 403)
+	expect(call("POST", "/api/v1alpha1/scenes/recovery/policies", "bob", "team-sandbox", "team-policy", "", map[string]string{"name": "Other"}), 201)
 	if _, err := specs.GetSceneModel(ctx, spec.Scope{WorkspaceID: "team-sandbox", ProjectID: "team-project"}, "recovery"); err != nil {
 		t.Fatal(err)
 	}

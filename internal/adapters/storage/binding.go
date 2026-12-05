@@ -43,15 +43,6 @@ func (s *Specs) PutBindingWithOptions(ctx context.Context, scope spec.Scope, sce
 	if err = lockBindingScene(ctx, tx, scope, scene); err != nil {
 		return spec.Binding{}, err
 	}
-	if !scope.Unrestricted {
-		allowed, err := canAdmin(ctx, tx, scope.ActorID, spec.SceneChain(scope, scene))
-		if err != nil {
-			return spec.Binding{}, err
-		}
-		if !allowed {
-			return spec.Binding{}, spec.ErrForbidden
-		}
-	}
 	before, err := bindingByResource(ctx, tx, scope, scene, b.Resource)
 	if err != nil {
 		return spec.Binding{}, err
@@ -113,15 +104,6 @@ func (s *Specs) DeleteBinding(ctx context.Context, scope spec.Scope, scene strin
 	defer tx.Rollback()
 	if err = lockBindingScene(ctx, tx, scope, scene); err != nil {
 		return err
-	}
-	if !scope.Unrestricted {
-		allowed, err := canAdmin(ctx, tx, scope.ActorID, spec.SceneChain(scope, scene))
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return spec.ErrForbidden
-		}
 	}
 	before, err := bindingByResource(ctx, tx, scope, scene, ref)
 	if err != nil {

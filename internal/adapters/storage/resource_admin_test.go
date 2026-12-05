@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alibaba/open-guardrail/internal/application/spec"
+	"github.com/alibaba/open-guardrail/internal/domain/resource"
 )
 
 func TestResourceAdminInheritanceAndIsolation(t *testing.T) {
@@ -128,13 +129,31 @@ func testResourceAdminInheritanceAndIsolation(t *testing.T, driver string) {
 	if _, err := service.UpdateScene(ctx, policyAdmin, "recovery", &ttl, nil); !errors.Is(err, spec.ErrForbidden) {
 		t.Fatalf("policy admin edited scene: %v", err)
 	}
-	if _, _, err := service.CreatePolicy(ctx, policyAdmin, "recovery", "Other", "other"); !errors.Is(err, spec.ErrForbidden) {
-		t.Fatalf("policy admin created sibling: %v", err)
+	sibling, created, err := service.CreatePolicy(ctx, policyAdmin, "recovery", "Other", "other")
+	if err != nil || !created || !slices.Equal(sibling.Maintainers, []string{"policy-admin"}) {
+		t.Fatalf("policy admin could not create unbound sibling: %+v %v", sibling, err)
+	}
+	if _, _, err := service.CreatePolicy(ctx, policyAdmin, "recovery", "Bound", "bound",
+		resource.Reference{Kind: "application", ID: "7"}); !errors.Is(err, spec.ErrForbidden) {
+		t.Fatalf("policy admin created a resource binding without scene administration: %v", err)
+	}
+	viewer := owner
+	viewer.ActorID = "viewer"
+	for _, ref := range []resource.Reference{
+		{Kind: "application", ID: "7"},
+		{Kind: "repository", ID: "team/repo"},
+	} {
+		if _, err := service.PutBinding(ctx, viewer, "recovery", spec.Binding{Resource: ref, PolicyID: sibling.ID}); err != nil {
+			t.Fatalf("binding %s should not require scene administration: %v", ref.Kind, err)
+		}
+		if err := service.DeleteBinding(ctx, viewer, "recovery", ref); err != nil {
+			t.Fatalf("unbinding %s should not require scene administration: %v", ref.Kind, err)
+		}
 	}
 	if ids, err := service.ListResourceAdmins(ctx, scene); err != nil || !slices.Equal(ids, []string{"scene-admin"}) {
 		t.Fatalf("direct scene admins: %v %v", ids, err)
 	}
-	if ids, err := service.ListAdminResources(ctx, "policy-admin", spec.ResourcePolicy); err != nil || !slices.Equal(ids, []string{first.Policy.ID}) {
+	if ids, err := service.ListAdminResources(ctx, "policy-admin", spec.ResourcePolicy); err != nil || len(ids) != 2 || !slices.Contains(ids, first.Policy.ID) || !slices.Contains(ids, sibling.ID) {
 		t.Fatalf("reverse lookup: %v %v", ids, err)
 	}
 	if ok, err := service.CanAdmin(ctx, policyAdmin, spec.PolicyChain(owner, "recovery", first.Policy.ID)); err != nil || !ok {

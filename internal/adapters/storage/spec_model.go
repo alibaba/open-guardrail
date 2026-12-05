@@ -307,7 +307,10 @@ func (s *Specs) CreatePolicyWithSource(ctx context.Context, scope spec.Scope, sc
 	if n == 0 {
 		return spec.Policy{}, false, spec.ErrNotFound
 	}
-	if !scope.Unrestricted {
+	// Creating an unbound Policy grants management only over that new Policy.
+	// Creating it with a resource binding also changes Scene selection and still
+	// requires Scene administration.
+	if !scope.Unrestricted && len(refs) > 0 {
 		allowed, err := canAdmin(ctx, tx, scope.ActorID, spec.SceneChain(scope, sceneKey))
 		if err != nil {
 			return spec.Policy{}, false, err

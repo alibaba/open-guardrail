@@ -83,7 +83,11 @@ func TestTrustedOperatorSeparatesSpecMaintainers(t *testing.T) {
 		r.Header.Set("X-Operator", "100002")
 		r.Body = io.NopCloser(strings.NewReader(`{"name":"Bob's Spec"}`))
 	})
-	expect(created, 403)
+	expect(created, 201)
+	var bobPolicy spec.Policy
+	if err := json.Unmarshal(created.Body.Bytes(), &bobPolicy); err != nil || !bobPolicy.CanMaintain("100002") || bobPolicy.CanMaintain("100001") {
+		t.Fatalf("new policy should belong to its creator: %s: %v", created.Body.String(), err)
+	}
 	aPath := "/api/v1alpha1/policies/" + scene.Policy.ID
 	expect(call("PUT", aPath+"/draft", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)
 	expect(call("POST", aPath+"/revisions", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)
