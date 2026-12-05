@@ -307,15 +307,10 @@ func (s *Specs) CreatePolicyWithSource(ctx context.Context, scope spec.Scope, sc
 	if n == 0 {
 		return spec.Policy{}, false, spec.ErrNotFound
 	}
-	if !scope.Unrestricted {
-		allowed, err := canAdmin(ctx, tx, scope.ActorID, spec.SceneChain(scope, sceneKey))
-		if err != nil {
-			return spec.Policy{}, false, err
-		}
-		if !allowed {
-			return spec.Policy{}, false, spec.ErrForbidden
-		}
-	}
+	// Policy creation (with or without an initial resource binding) does not
+	// require Scene administration; the creator becomes a direct maintainer of
+	// only the new Policy. External resource authorization is delegated to the
+	// caller; an authorization extension is planned but not yet available.
 	p := spec.Policy{ID: opaque.RandomToken("pol_"), SceneKey: sceneKey, Name: name, SourceKey: source.Key, SourceJSON: source.JSON, LifecycleState: "ACTIVE", Maintainers: []string{scope.ActorID}}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO policy(policy_id,workspace_id,project_id,scene_key,name,source_key,source_json) VALUES($1,(SELECT id FROM workspace WHERE workspace_id=$2),(SELECT id FROM project WHERE project_id=$3),$4,$5,$6,$7)", p.ID, scope.WorkspaceID, scope.ProjectID, sceneKey, name, optionalPolicySource(source.Key), optionalPolicySource(source.JSON)); err != nil {
 		return spec.Policy{}, false, specError(err)

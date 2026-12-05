@@ -92,8 +92,11 @@ project, workspace and platform. Draft writes, publication, activation and
 archival check the resource chain in the write transaction. A Policy or ancestor
 administrator may replace its direct list with `{"maintainers":["actor-id"]}`;
 the list cannot be empty. The `maintainers` field lists direct Policy grants,
-not every effective administrator. Scene binding changes require Scene or
-ancestor administration; a direct Policy grant alone is insufficient. Default
-direct-access mode does not require an operator grant. In trusted-operator mode,
+not every effective administrator. Policy creation, including creation with an
+initial resource binding, and independent binding writes do not require Scene or
+Policy administration. Integrations must authorize access to external resources
+before writing bindings. Changing the Scene default Policy still requires Scene
+or ancestor administration. Default direct-access mode does not require an
+operator grant. In trusted-operator mode,
 the actor ID is the caller-supplied `operator`, without identity verification;
 `trusted_operator_namespace` enables this mode but does not prefix actor IDs.
