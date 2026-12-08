@@ -76,7 +76,7 @@ Use the walkthrough below when you want persistent data or your own policy.
 
 Once you've seen how a Run works, connect OpenGuardrail directly to your agent or CD pipeline:
 
-- **MCP tools (Cursor, Claude Code, Cline):** Wrap any stdio MCP server with `guardrailctl mcp-proxy` so ordinary unmatched calls pass through and configured or destructive calls require argument-bound evidence. See the [MCP Proxy guide](../integrations/mcp-proxy/README.md).
+- **MCP tools (Cursor, Claude Code, Cline):** Install the `guardrailctl-mcp` plugin and wrap any stdio MCP server with `guardrailctl mcp` so ordinary unmatched calls pass through and configured or destructive calls require argument-bound evidence. See the [MCP Proxy guide](../integrations/mcp-proxy/README.md).
 - **GitHub Actions CD gate:** Use the composite Action and 3-check `release-gate.yaml` Spec to independently verify an unexpired `ALLOW` before production deployment. See the [GitHub Actions guide](../integrations/github-actions/README.md).
 
 ## Manual walkthrough: create and inspect your first Run
@@ -114,8 +114,8 @@ The temporary private directory holds the Run Submission credential.
 ### 3. Publish the example policy
 
 ```sh
-"$guardrail_cli" scene apply --key recovery --name Recovery \
-  --spec ./examples/policies/recovery.yaml --publish
+"$guardrail_cli" scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
 ```
 
 The policy requires a `readiness` check with `health` evidence. The command
@@ -136,12 +136,12 @@ cat > "$guardrail_demo_dir/change-set.json" <<'JSON'
 }
 JSON
 guardrail_demo_operation="quickstart-$(date +%s)-$$"
-"$guardrail_cli" run create \
+"$guardrail_cli" --format json run create \
   \
   --scene recovery \
   --change-set "$guardrail_demo_dir/change-set.json" \
   --operation-id "$guardrail_demo_operation-create" \
-  --submission-credential-file "$guardrail_demo_dir/run-credential.json"
+  --credential-file "$guardrail_demo_dir/run-credential.json"
 ```
 
 The command prints a Run object with `status: "OPEN"`. Copy its top-level `id`
@@ -186,9 +186,9 @@ cat > "$guardrail_demo_dir/submission.json" <<JSON
   ]
 }
 JSON
-"$guardrail_cli" run submit \
-  --submission-credential-file "$guardrail_demo_dir/run-credential.json" \
-  --submission "$guardrail_demo_dir/submission.json" \
+"$guardrail_cli" run submission create \
+  --credential-file "$guardrail_demo_dir/run-credential.json" \
+  --file "$guardrail_demo_dir/submission.json" \
   --operation-id "$guardrail_demo_operation-submit" \
   "$guardrail_demo_run_id"
 "$guardrail_cli" run get \

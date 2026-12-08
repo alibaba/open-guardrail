@@ -5,27 +5,32 @@ The console, CLI and management API use direct access. Only assessment submissio
 | Command | Credential |
 | --- | --- |
 | `status`, `version`, `capabilities` | None |
-| `scene apply`, `binding list/put/delete`, `audit list/export` | None |
-| `run create/get/wait/list/report/revision/submission/rotate-credential` | None |
-| `run submit` | Credential bound to the selected Run |
-| `mcp-proxy` | Creates and privately saves a credential for each guarded Run |
+| `scene`, `policy`, `binding`, `audit` | None |
+| `run create/get/wait/list/report/revision/submission/credential` | None |
+| `run submission create` | Credential bound to the selected Run |
+| `mcp` plugin | Creates and privately saves a credential for each guarded Run |
 
 ```sh
-guardrailctl scene apply --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml --publish
+guardrailctl scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
+guardrailctl policy list --scene recovery
 umask 077
 guardrail_credentials_dir=$(mktemp -d)
 ```
 
-Scene application reuses a matching Scene, saves changed drafts and optionally
-publishes them. A new Scene requires `--publish`; an existing Scene may save an
-incomplete draft. Conflicts fail without overwriting another edit.
+Scene creation initializes a Scene with the supplied Spec. Use `policy draft
+save <policyId> --spec FILE` to update a draft, then `policy draft publish
+<policyId> --spec FILE` to publish a reviewed revision.
+For retries after an uncertain POST result, reuse the same `--operation-id` on
+`scene create`, `policy draft publish`, and `run credential rotate`.
 Run credential files must be regular files with mode `0600`.
 See [Access](../../docs/access.md).
 
 ## MCP stdio proxy
 
 ```sh
-guardrailctl mcp-proxy --config ./policy.yaml [--server URL] [--run-dir DIR] -- downstream-command args
+go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@latest
+guardrailctl mcp --config ./policy.yaml [--server URL] [--run-dir DIR] -- downstream-command args
 ```
 
 The proxy passes ordinary tools through without HTTP calls and gates matching
@@ -39,16 +44,15 @@ for a runnable database-write Scene and the assessment/retry flow.
 guardrailctl run create \
   --scene recovery --change-set ./change-set.json \
   --operation-id pipeline-123 \
-  --submission-credential-file "$guardrail_credentials_dir/run-credential.json"
+  --credential-file "$guardrail_credentials_dir/run-credential.json"
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
-guardrailctl run revision run_EXAMPLE
-guardrailctl run submission \
-  --submission-id sub_EXAMPLE run_EXAMPLE
+guardrailctl run revision get run_EXAMPLE
+guardrailctl run submission get run_EXAMPLE sub_EXAMPLE
 guardrailctl run list \
   --scene recovery --status OPEN --limit 20
-guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir/run-credential.json" \
-  --submission ./submission.json --operation-id submit-123 run_EXAMPLE
+guardrailctl run submission create --credential-file "$guardrail_credentials_dir/run-credential.json" \
+  --file ./submission.json --operation-id submit-123 run_EXAMPLE
 ```
 
 `run wait` polls the authoritative Run until it is `FINISHED` or `EXPIRED`, then
@@ -64,8 +68,8 @@ Waiting only observes the Run. The caller still verifies the Decision, its
 validity and the evidence before performing the guarded operation.
 
 ```sh
-guardrailctl run rotate-credential \
-  --submission-credential-file "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
+guardrailctl run credential rotate \
+  --output "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
 ```
 
 The CLI creates credential files with mode `0600` and never prints the raw token.
@@ -83,7 +87,7 @@ Use an optional exact business identifier on creation and lookup:
 guardrailctl run create \
   --scene release-check --business-id 'release-42/batch-1/attempt-1' \
   --change-set change-set.json --operation-id release-42-create \
-  --submission-credential-file "$guardrail_credentials_dir/release-42.json"
+  --credential-file "$guardrail_credentials_dir/release-42.json"
 guardrailctl run list \
   --scene release-check --business-id 'release-42/batch-1/attempt-1'
 ```
@@ -156,7 +160,7 @@ Use the default project directly to inspect audit events and export a Run report
 
 ```sh
 guardrailctl audit list --limit 20
-guardrailctl run report --output ./run-report.json run_EXAMPLE
+guardrailctl run report export --output ./run-report.json run_EXAMPLE
 ```
 
 Exports are bounded and omit business text. See the [audit and report guide](../../docs/audit-and-reports.md) for filters, pagination and privacy boundaries.

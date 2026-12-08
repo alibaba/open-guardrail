@@ -65,7 +65,7 @@ For example, create a Run with binding candidates and a separate external refere
 guardrailctl run create \
   --scene recovery --change-set ./change-set.json \
   --operation-id create-123 \
-  --submission-credential-file "$guardrail_credentials_dir/run-credential.json"
+  --credential-file "$guardrail_credentials_dir/run-credential.json"
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
 guardrailctl run list \
@@ -110,8 +110,8 @@ If the credential was not saved, rotate it while the Run is `OPEN`. Rotation
 invalidates the old credential and does not extend the deadline:
 
 ```sh
-guardrailctl run rotate-credential \
-  --submission-credential-file "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
+guardrailctl run credential rotate \
+  --output "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
 ```
 
 The API path is `POST /runtime/v1alpha1/runs/{runId}/submission-credential:rotate`.
@@ -168,8 +168,8 @@ findings, and include every Check required by your Run's frozen Spec.
 Save this as `submission.json`, then run:
 
 ```sh
-guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir/run-credential.json" \
-  --submission ./submission.json --operation-id submit-123 run_EXAMPLE
+guardrailctl run submission create --credential-file "$guardrail_credentials_dir/run-credential.json" \
+  --file ./submission.json --operation-id submit-123 run_EXAMPLE
 ```
 
 `finishRun: false` stores an intermediate Snapshot, increments
@@ -202,9 +202,8 @@ Project orchestrators can read a Run's Revision and Submission without Policy
 management permissions:
 
 ```sh
-guardrailctl run revision "$RUN_ID"
-guardrailctl run submission \
-  --submission-id "$SUBMISSION_ID" "$RUN_ID"
+guardrailctl run revision get "$RUN_ID"
+guardrailctl run submission get "$RUN_ID" "$SUBMISSION_ID"
 ```
 
 These map to `GET /runtime/v1alpha1/runs/{runId}/policy-revision` and

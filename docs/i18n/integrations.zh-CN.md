@@ -2,7 +2,7 @@
 
 OpenGuardrail 的策略、证据和决策模型不绑定特定业务领域。本目录收录了面向 AI 编程助手（MCP）与持续交付（CD）的参考集成；其他业务场景也可以直接调用同一套 HTTP API 或 `guardrailctl` CLI，自定义 Scene、策略 Spec、评估上下文和证据来源。
 
-**当前状态：** `MCP Proxy`（`guardrailctl mcp-proxy`）、`GitHub Actions` 发布门禁、共享 Recovery 门禁、Jenkins 适配器和 Argo Rollouts Analysis Job 均已实现并可独立复现；Argo CD 同步卡点仍在规划中。
+**当前状态：** `MCP Proxy`（独立插件 `guardrailctl-mcp`，通过 `guardrailctl mcp` 调用）、`GitHub Actions` 发布门禁、共享 Recovery 门禁、Jenkins 适配器和 Argo Rollouts Analysis Job 均已实现并可独立复现；Argo CD 同步卡点仍在规划中。
 
 接入前建议先阅读[快速开始](getting-started.zh-CN.md)并体验[本地 Agent 示例](../../examples/agent-demo/README.md)。模型概念见[核心概念](concepts.zh-CN.md)，命令行参数见 [CLI 指南](cli.zh-CN.md)。
 

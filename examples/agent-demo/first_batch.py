@@ -164,7 +164,7 @@ def start(case, show_console=False):
         env.update(OPEN_GUARDRAIL_URL=origin)
 
         def cli(*args, **kwargs):
-            return run(str(cli_bin), *args, env=env, **kwargs)
+            return run(str(cli_bin), "--format", "json", *args, env=env, **kwargs)
 
         with (work / "server.log").open("w") as log:
             service = subprocess.Popen([server_bin, "serve", "--listen", address,
@@ -172,8 +172,8 @@ def start(case, show_console=False):
                                        stdout=log, stderr=subprocess.STDOUT)
             try:
                 wait_for_service(service, origin)
-                cli("scene", "apply", "--key", "first-batch-recovery", "--name", "First batch",
-                    "--spec", str(EXAMPLE / "first-batch.yaml"), "--publish")
+                cli("scene", "create", "--key", "first-batch-recovery", "--name", "First batch",
+                    "--spec", str(EXAMPLE / "first-batch.yaml"))
                 data = read(EXAMPLE / "first-batch-data.json")
                 scope = data.pop("changeSet")
                 if case == "logs-unavailable":
@@ -185,7 +185,7 @@ def start(case, show_console=False):
                 private_json(work / "scope.json", scope)
                 created = json.loads(cli("run", "create", "--scene", "first-batch-recovery",
                      "--change-set", str(work / "scope.json"),
-                    "--operation-id", "first-batch-create", "--submission-credential-file", str(work / "run-key.json")))
+                    "--operation-id", "first-batch-create", "--credential-file", str(work / "run-key.json")))
                 private_json(work / "run.json", created)
                 private_json(work / "connection.json", {"server": origin})
                 print(f"Run {created['id']} is ready. Keep this terminal open.\n"

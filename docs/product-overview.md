@@ -29,7 +29,7 @@ evidence**, and **final decision** into one immutable, auditable record.
 ## Start where it fits your workflow
 
 - **Guard MCP tools in Cursor, Claude Code, or Cline:** Use
-  `guardrailctl mcp-proxy` for zero-overhead pass-through on unmatched ordinary
+  `guardrailctl mcp` with the separate `guardrailctl-mcp` plugin for zero-overhead pass-through on unmatched ordinary
   calls and argument-bound gates on configured or destructive calls. See the
   [MCP Proxy guide](../integrations/mcp-proxy/README.md).
 - **Gate production deployments in GitHub Actions:** Add the composite Action

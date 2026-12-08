@@ -18,10 +18,10 @@ Host/Origin 校验。页面和 CLI 自动携带写请求所需的 `X-Guardrail-C
 ```sh
 umask 077
 guardrail_credentials_dir=$(mktemp -d)
-guardrailctl scene apply --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml --publish
-guardrailctl run create --scene recovery --change-set ./change-set.json   --submission-credential-file "$guardrail_credentials_dir/run.json"
+guardrailctl scene create --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml
+guardrailctl run create --scene recovery --change-set ./change-set.json   --credential-file "$guardrail_credentials_dir/run.json"
 guardrailctl run get run_EXAMPLE
-guardrailctl run submit run_EXAMPLE --submission ./submission.json   --submission-credential-file "$guardrail_credentials_dir/run.json"
+guardrailctl run submission create run_EXAMPLE --file ./submission.json   --credential-file "$guardrail_credentials_dir/run.json"
 ```
 
 重试与轮换规则见 [Run 指南](runs.zh-CN.md)。

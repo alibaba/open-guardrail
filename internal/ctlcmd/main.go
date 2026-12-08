@@ -3,6 +3,7 @@ package ctlcmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,10 +16,30 @@ const diagnosticResponseLimit = 1 << 20
 
 // Main runs the command using process arguments and standard streams.
 func Main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	if err := runNormalized(os.Args[1:], os.Stdout); err != nil {
+		var pluginErr *pluginExitError
+		if errors.As(err, &pluginErr) {
+			os.Exit(pluginErr.code)
+		}
+		if jsonRequested(os.Args[1:]) {
+			_ = json.NewEncoder(os.Stderr).Encode(map[string]any{"kind": "guardrail.error/v1", "schemaVersion": "guardrail.error/v1", "code": commandExitCode(err), "message": err.Error(), "retryable": commandExitCode(err) == exitConnection})
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		os.Exit(commandExitCode(err))
 	}
+}
+
+func jsonRequested(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		if (args[i] == "--format" || args[i] == "-format" || args[i] == "-f") && i+1 < len(args) && args[i+1] == "json" {
+			return true
+		}
+		if args[i] == "--format=json" || args[i] == "-format=json" || args[i] == "-f=json" {
+			return true
+		}
+	}
+	return false
 }
 func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "mcp-proxy" {

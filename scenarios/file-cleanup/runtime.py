@@ -152,8 +152,8 @@ class FileTool:
     def execute(self, gateway, record, state_lock=None):
         # Re-read the authoritative Run and accepted evidence at the tool boundary.
         final = gateway.cli("run", "get",  record["runId"])
-        stored = gateway.cli("run", "submission",
-                             "--submission-id", final.get("finalSubmissionId", ""), record["runId"])
+        stored = gateway.cli("run", "submission", "get",
+                             record["runId"], final.get("finalSubmissionId", ""))
         # Remote reads must not block state polling. Keep local verification,
         # deletion and the per-file record together in a short critical section.
         with (state_lock if state_lock is not None else nullcontext()):
@@ -206,18 +206,27 @@ def assess(observation, limit):
 class Gateway:
     def __init__(self, cli, origin, private):
         self.binary, self.origin, self.private = str(cli), origin, Path(private)
+        self.policy_id = None
 
     def cli(self, *args, input_text=None):
-        output = command(self.binary, *args[:2], "--server", self.origin, *args[2:], input_text=input_text)
-        return json.loads(output) if args[0] in ("run", "scene") else None
+        output = command(self.binary, "--format", "json", *args[:2], "--server", self.origin, *args[2:], input_text=input_text)
+        return json.loads(output) if args[0] in ("run", "scene", "policy") else None
 
 
     def publish(self, spec_yaml, directory):
         path = directory / "policy.yaml"
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as output:
             output.write(spec_yaml)
-        self.cli("scene", "apply",  "--key", "file-cleanup",
-                 "--name", "File cleanup", "--spec", str(path), "--publish")
+        if self.policy_id is None:
+            initialized = self.cli("scene", "create", "--key", "file-cleanup",
+                                   "--name", "File cleanup", "--spec", str(path))
+            self.policy_id = initialized["policy"]["id"]
+        else:
+            previous = self.cli("policy", "get", self.policy_id)["activeRevisionId"]
+            self.cli("policy", "draft", "save", self.policy_id, "--spec", str(path))
+            revision = self.cli("policy", "draft", "publish", self.policy_id, "--spec", str(path))
+            self.cli("policy", "revision", "activate", self.policy_id, revision["id"],
+                     "--expected-active", previous)
 
     def evaluate(self, tool, targets, limit, spec_yaml, directory, on_created=None):
         directory.mkdir(mode=0o700)
@@ -230,10 +239,10 @@ class Gateway:
         operation = directory.name
         created = self.cli("run", "create",  "--scene", "file-cleanup",
                            "--change-set", str(directory / "change.json"), "--operation-id", operation + "-create",
-                           "--submission-credential-file", str(credential))
+                           "--credential-file", str(credential))
         if on_created:
             on_created(created["id"])
-        revision = self.cli("run", "revision",  created["id"])
+        revision = self.cli("run", "revision", "get", created["id"])
         if (revision["id"] != created["policyRevisionId"] or revision["digest"] != created["specDigest"]
             or revision["yaml"] != spec_yaml):
             raise ValueError("Run policy differs from the policy selected for this task")
@@ -247,10 +256,10 @@ class Gateway:
         submission = {"baseSubmissionNo": created["latestSubmissionNo"], "finishRun": True,
                       "verdict": verdict, "summary": "File cleanup checks: " + verdict, "checks": checks}
         private_json(directory / "submission.json", submission)
-        self.cli("run", "submit", "--submission-credential-file", str(credential),
-                 "--submission", str(directory / "submission.json"), "--operation-id", operation + "-submit", created["id"])
+        self.cli("run", "submission", "create", "--credential-file", str(credential),
+                 "--file", str(directory / "submission.json"), "--operation-id", operation + "-submit", created["id"])
         final = self.cli("run", "get",  created["id"])
-        stored = self.cli("run", "submission",  "--submission-id", final["finalSubmissionId"], created["id"])
+        stored = self.cli("run", "submission", "get", created["id"], final["finalSubmissionId"])
         if (final["status"] != "FINISHED" or final["result"] != verdict
             or final["decision"] != ("ALLOW" if verdict == "PASS" else "DENY")
             or snapshot_identity(stored["snapshot"]) != snapshot_identity(submission)):

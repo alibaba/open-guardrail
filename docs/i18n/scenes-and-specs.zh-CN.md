@@ -24,11 +24,11 @@ Policy 由系统生成的 `policyId` 标识。创建 Policy 时向
 使用管理页面或管理员 CLI 会话，在源码或解压归档的根目录运行命令。登录与凭据设置见[快速开始](../getting-started.md)。
 
 ```sh
-guardrailctl scene apply --key recovery --name Recovery \
-  --spec ./examples/policies/recovery.yaml --publish
+guardrailctl scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
 ```
 
-首次应用会校验 YAML，并原子创建 Scene、默认 Policy、修订 1 及其激活记录。新 Scene 必须带 `--publish`。相同内容再次应用会复用激活修订；已有 Scene 可以不带 `--publish`，只保存默认 Policy 的草稿。
+创建 Scene 时会校验 YAML，并原子创建 Scene、默认 Policy、修订 1 及其激活记录。修改已有 Policy 时先用 `policy draft save` 保存草稿，再用 `policy draft publish` 发布。
 
 管理员也可以调用 `POST /api/v1alpha1/scenes/{key}:initialize`，提供 `name`、`defaultPolicyName`、`yaml` 和 `Idempotency-Key`。相同键和请求返回原有资源；请求内容发生变化，或 Scene 已通过另一请求初始化时，返回冲突。
 

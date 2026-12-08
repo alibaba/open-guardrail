@@ -56,7 +56,7 @@ python3 examples/cleanup-demo/demo.py
 
 了解 Run 的完整流转后，可以直接把 OpenGuardrail 接到日常开发或发布流程中：
 
-- **保护 MCP 工具（Cursor / Claude Code / Cline）：** 用 `guardrailctl mcp-proxy` 包裹任意 stdio MCP Server，未命中门禁规则的普通调用零开销直通，命中规则或破坏性调用按精确参数强制举证。详见 [MCP Proxy 接入指南](../../integrations/mcp-proxy/README.md)。
+- **保护 MCP 工具（Cursor / Claude Code / Cline）：** 安装独立插件 `guardrailctl-mcp`，用 `guardrailctl mcp` 包裹任意 stdio MCP Server，未命中门禁规则的普通调用零开销直通，命中规则或破坏性调用按精确参数强制举证。详见 [MCP Proxy 接入指南](../../integrations/mcp-proxy/README.md)。
 - **GitHub Actions 生产发布门禁：** 直接复用复合 Action 与 3 项检查模板 `release-gate.yaml`，在生产部署前独立复验未过期的 `ALLOW` 决策。详见 [GitHub Actions 指南](../../integrations/github-actions/README.md)。
 
 ## 手动创建并检查一个 Run
@@ -91,8 +91,8 @@ guardrail_demo_dir=$(mktemp -d)
 ### 3. 发布示例策略
 
 ```sh
-"$guardrail_cli" scene apply --key recovery --name Recovery \
-  --spec ./examples/policies/recovery.yaml --publish
+"$guardrail_cli" scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
 ```
 
 策略编辑和发布见[场景与策略](scenes-and-specs.zh-CN.md)。
@@ -110,12 +110,12 @@ cat > "$guardrail_demo_dir/change-set.json" <<'JSON'
 }
 JSON
 guardrail_demo_operation="quickstart-$(date +%s)-$$"
-"$guardrail_cli" run create \
+"$guardrail_cli" --format json run create \
   \
   --scene recovery \
   --change-set "$guardrail_demo_dir/change-set.json" \
   --operation-id "$guardrail_demo_operation-create" \
-  --submission-credential-file "$guardrail_demo_dir/run-credential.json"
+  --credential-file "$guardrail_demo_dir/run-credential.json"
 ```
 
 命令输出 `status: "OPEN"` 的 Run 对象。将其顶层 `id` 复制到以下变量，替换示例值：
@@ -156,9 +156,9 @@ cat > "$guardrail_demo_dir/submission.json" <<JSON
   ]
 }
 JSON
-"$guardrail_cli" run submit \
-  --submission-credential-file "$guardrail_demo_dir/run-credential.json" \
-  --submission "$guardrail_demo_dir/submission.json" \
+"$guardrail_cli" run submission create \
+  --credential-file "$guardrail_demo_dir/run-credential.json" \
+  --file "$guardrail_demo_dir/submission.json" \
   --operation-id "$guardrail_demo_operation-submit" \
   "$guardrail_demo_run_id"
 "$guardrail_cli" run get \

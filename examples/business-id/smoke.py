@@ -38,7 +38,7 @@ def verify(binaries):
         try:
             demo.wait_for_service(process, origin)
             def cli(*args, input_text=None, expected=0):
-                result = subprocess.run([str(binaries / "guardrailctl"), *args[:2], "--server", origin, *args[2:]],
+                result = subprocess.run([str(binaries / "guardrailctl"), "--format", "json", *args[:2], "--server", origin, *args[2:]],
                                         cwd=work, env=environment, input=input_text, text=True,
                                         capture_output=True, timeout=40)
                 if result.returncode != expected:
@@ -49,8 +49,8 @@ def verify(binaries):
                 return json.loads(result.stdout) if result.stdout.strip().startswith("{") else None
 
             for scene in ("release-demo", "other-release"):
-                cli("scene", "apply",  "--key", scene,
-                    "--name", "Release order checks", "--spec", str(ROOT / "examples/policies/recovery.yaml"), "--publish")
+                cli("scene", "create", "--key", scene,
+                    "--name", "Release order checks", "--spec", str(ROOT / "examples/policies/recovery.yaml"))
             business = "发布/42 %?# +"
             change = work / "change.json"
             change.write_text(json.dumps({"releaseOrder": business, "batch": 1}))
@@ -58,7 +58,7 @@ def verify(binaries):
             def create(name, business_id=business, scene="release-demo", expected=0):
                 return cli("run", "create",  "--scene", scene,
                            "--business-id", business_id, "--change-set", str(change),
-                           "--operation-id", name, "--submission-credential-file", str(work / (name + ".json")), expected=expected)
+                           "--operation-id", name, "--credential-file", str(work / (name + ".json")), expected=expected)
 
             first = create("first")
             credential = (work / "first.json").read_bytes()
@@ -83,10 +83,10 @@ def verify(binaries):
             # Exactly one request receives the one-time credential.
             def concurrent(index):
                 name = "parallel-" + str(index)
-                result = subprocess.run([str(binaries / "guardrailctl"), "run", "create", "--server", origin,
+                result = subprocess.run([str(binaries / "guardrailctl"), "--format", "json", "run", "create", "--server", origin,
                                           "--scene", "release-demo", "--business-id", "release-43",
                                          "--change-set", str(change), "--operation-id", name,
-                                         "--submission-credential-file", str(work / (name + ".json"))],
+                                         "--credential-file", str(work / (name + ".json"))],
                                         cwd=work, env=environment, capture_output=True, text=True, timeout=40)
                 return name, result
             with ThreadPoolExecutor(max_workers=8) as executor:
@@ -104,7 +104,7 @@ def verify(binaries):
                                                   "querySummary": "Release health", "resultSummary": "Health failed"}]}]}
             submission = work / "submission.json"
             submission.write_text(json.dumps(snapshot))
-            cli("run", "submit", "--submission-credential-file", str(work / "first.json"), "--submission", str(submission), first["id"])
+            cli("run", "submission", "create", "--credential-file", str(work / "first.json"), "--file", str(submission), first["id"])
             terminal = cli("run", "list",  "--scene", "release-demo", "--business-id", business, "--status", "FINISHED")
             if len(terminal["items"]) != 1 or terminal["items"][0]["decision"] != "DENY":
                 raise RuntimeError("Terminal business lookup failed")
@@ -112,7 +112,7 @@ def verify(binaries):
             if first["id"] not in replay or "rotate-credential" in replay:
                 raise RuntimeError("Terminal replay gave invalid recovery guidance")
             report = work / "report.json"
-            cli("run", "report",  "--output", str(report), first["id"])
+            cli("run", "report", "export", "--output", str(report), first["id"])
             saved = json.loads(report.read_text())
             if saved["run"]["businessId"] != business or saved["revision"]["id"] != first["policyRevisionId"] or not saved.get("finalSubmission"):
                 raise RuntimeError("Report lost the business, frozen policy or evidence linkage")

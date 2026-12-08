@@ -180,8 +180,8 @@ def submit(args):
     if not token_file.exists():
         gate.private_json(token_file, bundle["runToken"])
     environment = child_env(OPEN_GUARDRAIL_URL=bundle["runToken"]["server"])
-    gate.command(args.cli, "run", "submit", "--submission-credential-file", str(token_file),
-                 "--submission", str(Path(args.submission).resolve()), "--operation-id",
+    gate.command(args.cli, "run", "submission", "create", "--credential-file", str(token_file),
+                 "--file", str(Path(args.submission).resolve()), "--operation-id",
                  bundle["operationPrefix"] + "-submit", bundle["runId"], env=environment)
     token_file.unlink()
     (work / "handoff.json").unlink()

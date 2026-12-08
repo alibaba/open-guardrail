@@ -19,7 +19,7 @@ CLI 需要包含 `binding` 和 `run create --resources`，此前的 Alpha 产物
 ## 使用已有服务
 
 先通过 [CLI 发布场景](../../cmd/guardrailctl/README.md)，无需登录。
-使用 `scene apply` 返回的策略 ID，或同一场景中已有的策略 ID。将凭据和输入文件保存在私密工作目录。
+使用 `scene create` 返回的策略 ID，或同一场景中已有的策略 ID。将凭据和输入文件保存在私密工作目录。
 
 ```sh
 export OPEN_GUARDRAIL_URL=https://guardrail.example
@@ -27,14 +27,14 @@ policy_id=REPLACE_WITH_POLICY_ID
 revision_id=REPLACE_WITH_PUBLISHED_REVISION_ID
 
 # 跟随策略的活跃版本，资源 ID 直接传原始值。
-guardrailctl binding put --scene recovery --kind repository \
+guardrailctl binding set --scene recovery --kind repository \
   --resource-id 'team/repository' --policy-id "$policy_id"
 
 guardrailctl binding list --scene recovery --limit 20
 # 有 nextAfter 时，将原值传给下一次调用的 --after。
 
 # 固定到该策略下的已发布版本。
-guardrailctl binding put --scene recovery --kind repository \
+guardrailctl binding set --scene recovery --kind repository \
   --resource-id 'team/repository' --policy-id "$policy_id" \
   --revision-id "$revision_id"
 
@@ -49,11 +49,11 @@ JSON
 guardrailctl run create --scene recovery \
   --change-set change-set.json --resources resources.json \
   --operation-id example-operation-1 \
-  --submission-credential-file /absolute/private/new-run-credential.json
+  --credential-file /absolute/private/new-run-credential.json
 ```
 
 Run 输出包含 `policyId`、`policyRevisionId`，命中绑定时还有 `selection`，说明活跃或固定版本模式。
-通过 `run get` 再次查询，通过 `run revision` 获取冻结版本内容。
+通过 `run get` 再次查询，通过 `run revision get` 获取冻结版本内容。
 修改绑定或启用新版本影响后续新建 Run，旧 Run 和完全相同的幂等重试保留原有策略版本。
 保管创建时保存的 Submission Credential，重放不能向新文件再次返回明文凭据。
 恢复操作见[Run 与凭据说明](../../cmd/guardrailctl/README.md#runs-and-submissions)。

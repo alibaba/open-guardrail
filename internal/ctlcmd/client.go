@@ -24,7 +24,49 @@ func defaultServerURL() string {
 	if configured := os.Getenv("OPEN_GUARDRAIL_URL"); configured != "" {
 		return configured
 	}
+	if local := discoverLocalServer(); local != "" {
+		return local
+	}
 	return "http://127.0.0.1:8080"
+}
+
+func discoverLocalServer() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(home + "/.open-guardrail/local/runtime.json")
+	if err != nil || len(data) > 4096 {
+		return ""
+	}
+	var runtime struct {
+		URL       string `json:"url"`
+		Server    string `json:"server"`
+		ServerURL string `json:"serverUrl"`
+	}
+	if json.Unmarshal(data, &runtime) != nil {
+		return ""
+	}
+	for _, candidate := range []string{runtime.URL, runtime.Server, runtime.ServerURL} {
+		origin, err := parseServer(candidate)
+		if err != nil || origin.Scheme != "http" || origin.Path != "" {
+			continue
+		}
+		ip := net.ParseIP(origin.Hostname())
+		if ip == nil || !ip.IsLoopback() {
+			continue
+		}
+		client := &http.Client{Timeout: 200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		result, err := client.Get(origin.String() + "/readyz")
+		if err != nil {
+			continue
+		}
+		result.Body.Close()
+		if result.StatusCode == http.StatusOK {
+			return origin.String()
+		}
+	}
+	return ""
 }
 
 type apiClient struct {
@@ -118,6 +160,8 @@ func validateResponse(result response, maxResponseBytes int64, operation string,
 	kind := exitServerRejected
 	if result.StatusCode() == http.StatusUnauthorized || result.StatusCode() == http.StatusForbidden {
 		kind = exitAuthentication
+	} else if result.StatusCode() >= http.StatusInternalServerError {
+		kind = exitConnection
 	}
 	message := fmt.Sprintf("%s failed (HTTP %d)", operation, result.StatusCode())
 	if body.Code != "" {
