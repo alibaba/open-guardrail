@@ -68,7 +68,17 @@ if [ -n "${OG_SPEC_FILE_INPUT:-}" ]; then
       exit 1
     fi
     "$OG_CTL" policy draft save --server "$OG_SERVER" "$policy_id" --spec "$OG_SPEC_FILE_INPUT" > /dev/null
-    "$OG_CTL" policy draft publish --server "$OG_SERVER" "$policy_id" --spec "$OG_SPEC_FILE_INPUT" > /dev/null
+    publish_args=(--format json policy draft publish --server "$OG_SERVER" "$policy_id" --spec "$OG_SPEC_FILE_INPUT")
+    if [ -n "$OG_OPERATION_ID" ]; then
+      publish_args+=(--operation-id "$OG_OPERATION_ID-publish")
+    fi
+    revision_json=$("$OG_CTL" "${publish_args[@]}")
+    revision_id=$(printf '%s' "$revision_json" | jq -r '.id // empty')
+    if [ -z "$revision_id" ]; then
+      echo "::error::Failed to parse Revision ID from guardrailctl policy draft publish"
+      exit 1
+    fi
+    "$OG_CTL" policy revision activate --server "$OG_SERVER" "$policy_id" "$revision_id" > /dev/null
   fi
 fi
 

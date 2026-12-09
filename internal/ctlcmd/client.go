@@ -166,6 +166,9 @@ func validateResponse(result response, maxResponseBytes int64, operation string,
 	message := fmt.Sprintf("%s failed (HTTP %d)", operation, result.StatusCode())
 	if body.Code != "" {
 		message += ": " + body.Code
+		if body.Code == "WORKSPACE_PROJECT_REQUIRED" {
+			message += "; select a project with --project (-p)"
+		}
 	}
 	if body.TraceId != "" {
 		message += " (trace " + body.TraceId + ")"

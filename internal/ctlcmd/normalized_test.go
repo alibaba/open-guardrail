@@ -11,6 +11,24 @@ import (
 	"testing"
 )
 
+func TestInjectServerPreservesCommandArguments(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"mcp-proxy", []string{"mcp-proxy", "--config", "policy.yaml"}, []string{"mcp-proxy", "--server", "http://127.0.0.1:8080", "--config", "policy.yaml"}},
+		{"audit list", []string{"audit", "list", "--limit", "20"}, []string{"audit", "list", "--server", "http://127.0.0.1:8080", "--limit", "20"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := injectServer(tc.args, "http://127.0.0.1:8080")
+			if strings.Join(got, "\x00") != strings.Join(tc.want, "\x00") {
+				t.Fatalf("injectServer(%q) = %q, want %q", tc.args, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 	var calls []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

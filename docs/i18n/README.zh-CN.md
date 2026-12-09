@@ -88,7 +88,7 @@ Agent 会自动拉起本地临时服务，按 Spec 依次排查首批实例的�
     "postgres-guarded": {
       "command": "guardrailctl",
       "args": [
-        "gate", "mcp", "proxy", "--config", "/path/to/example-policy.yaml",
+        "mcp", "--config", "/path/to/example-policy.yaml",
         "--", "npx", "-y", "@modelcontextprotocol/server-postgres", "postgres://..."
       ]
     }

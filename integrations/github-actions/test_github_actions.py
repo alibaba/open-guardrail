@@ -168,6 +168,16 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                 "with args_log.open('a', encoding='utf-8') as f:\n"
                 "    f.write(json.dumps(argv) + '\\n')\n"
                 "if argv[:2] == ['scene', 'create']:\n"
+                "    if responses.get('scene_exists'):\n"
+                "        sys.exit(1)\n"
+                "    print('{}')\n"
+                "elif argv[:2] == ['scene', 'get']:\n"
+                "    print(json.dumps(responses['scene']))\n"
+                "elif argv[:3] == ['policy', 'draft', 'save']:\n"
+                "    print('{}')\n"
+                "elif argv[:3] == ['policy', 'draft', 'publish']:\n"
+                "    print(json.dumps(responses['published_revision']))\n"
+                "elif argv[:3] == ['policy', 'revision', 'activate']:\n"
                 "    print('{}')\n"
                 "elif len(argv) >= 2 and argv[0] == 'run' and argv[1] == 'create':\n"
                 "    idx = argv.index('--credential-file')\n"
@@ -261,6 +271,48 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                     "decision": "ALLOW" if verdict == "PASS" else "DENY",
                     "decisionExpiresAt": int(time.time()) + 600},
         }
+
+    def test_existing_scene_activates_published_revision_before_run_creation(self):
+        responses = {
+            "scene_exists": True,
+            "scene": {"defaultPolicyId": "policy-existing"},
+            "published_revision": {"id": "revision-new"},
+            "create": {"id": "run_new", "status": "OPEN"},
+        }
+        proc, outputs, calls, _ = self._run_action(
+            "create", responses,
+            extra_env={"OG_SPEC_FILE_INPUT": str(GHA_DIR / "release-gate.yaml"),
+                       "OG_OPERATION_ID": "attempt-1"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["run-id"], "run_new")
+        self.assertEqual([call[:3] for call in calls], [
+            ["scene", "create", "--server"],
+            ["scene", "get", "--server"],
+            ["policy", "draft", "save"],
+            ["policy", "draft", "publish"],
+            ["policy", "revision", "activate"],
+            ["run", "create", "--server"],
+        ])
+        self.assertIn("policy-existing", calls[2])
+        self.assertIn("policy-existing", calls[3])
+        self.assertEqual(calls[3][-2:], ["--operation-id", "attempt-1-publish"])
+        self.assertEqual(calls[4][-2:], ["policy-existing", "revision-new"])
+        self.assertEqual(calls[5][-2:], ["--operation-id", "attempt-1"])
+
+    def test_existing_scene_rejects_publish_without_revision_id(self):
+        responses = {
+            "scene_exists": True,
+            "scene": {"defaultPolicyId": "policy-existing"},
+            "published_revision": {},
+        }
+        proc, _, calls, _ = self._run_action(
+            "create", responses,
+            extra_env={"OG_SPEC_FILE_INPUT": str(GHA_DIR / "release-gate.yaml")},
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Failed to parse Revision ID", proc.stdout)
+        self.assertEqual(len(calls), 4)
 
     def _sample_command(self, filename):
         return shlex.join([sys.executable, str(GHA_DIR / "example/assess.py"),

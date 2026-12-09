@@ -28,7 +28,7 @@ guardrailctl scene create --key recovery --name Recovery \
   --spec ./examples/policies/recovery.yaml
 ```
 
-创建 Scene 时会校验 YAML，并原子创建 Scene、默认 Policy、修订 1 及其激活记录。修改已有 Policy 时先用 `policy draft save` 保存草稿，再用 `policy draft publish` 发布。
+创建 Scene 时会校验 YAML，并原子创建 Scene、默认 Policy、修订 1 及其激活记录。修改已有 Policy 时先用 `policy draft save` 保存草稿，再用 `policy draft publish` 发布，最后用 `policy revision activate <policyId> <revisionId>` 激活返回的修订 ID。
 
 管理员也可以调用 `POST /api/v1alpha1/scenes/{key}:initialize`，提供 `name`、`defaultPolicyName`、`yaml` 和 `Idempotency-Key`。相同键和请求返回原有资源；请求内容发生变化，或 Scene 已通过另一请求初始化时，返回冲突。
 

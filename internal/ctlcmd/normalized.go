@@ -422,7 +422,7 @@ func printCommandHelp(args []string, out io.Writer) error {
 
 func injectServer(args []string, server string) []string {
 	depth := 1
-	if len(args) > 1 {
+	if len(args) > 1 && args[0] != "mcp-proxy" && !strings.HasPrefix(args[1], "-") {
 		depth = 2
 	}
 	if len(args) > 2 && (args[1] == "submission" || args[1] == "revision" || args[1] == "report" || args[1] == "credential" || args[1] == "draft" || args[1] == "mcp") {

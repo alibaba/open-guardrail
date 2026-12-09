@@ -95,7 +95,7 @@ To get the source, run `git clone https://github.com/alibaba/open-guardrail.git`
     "postgres-guarded": {
       "command": "guardrailctl",
       "args": [
-        "gate", "mcp", "proxy", "--config", "/path/to/example-policy.yaml",
+        "mcp", "--config", "/path/to/example-policy.yaml",
         "--", "npx", "-y", "@modelcontextprotocol/server-postgres", "postgres://..."
       ]
     }

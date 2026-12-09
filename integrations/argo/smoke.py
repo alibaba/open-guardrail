@@ -185,7 +185,11 @@ class Smoke:
         else:
             policy_id = json.loads(scene.stdout)["defaultPolicyId"]
             self.command(self.cli, "policy", "draft", "save", policy_id, "--spec", str(path))
-            self.command(self.cli, "policy", "draft", "publish", policy_id, "--spec", str(path))
+            revision = self.cli_json("policy", "draft", "publish", policy_id, "--spec", str(path))
+            revision_id = revision.get("id")
+            if not isinstance(revision_id, str) or not revision_id:
+                raise RuntimeError("guardrailctl policy draft publish returned no Revision ID")
+            self.command(self.cli, "policy", "revision", "activate", policy_id, revision_id)
 
     def setup(self):
         self.publish_spec()

@@ -137,6 +137,18 @@ func TestResponseErrorsExposeOnlyCodeAndTrace(t *testing.T) {
 	}
 }
 
+func TestWorkspaceProjectErrorSuggestsProjectFlag(t *testing.T) {
+	result := &contract.GetCapabilitiesResponse{
+		Body:         []byte(`{"code":"WORKSPACE_PROJECT_REQUIRED"}`),
+		HTTPResponse: &http.Response{StatusCode: http.StatusConflict},
+	}
+	err := validateResponse(result, diagnosticResponseLimit, "scene list", false)
+	if commandExitCode(err) != exitServerRejected ||
+		!strings.Contains(err.Error(), "select a project with --project (-p)") {
+		t.Fatalf("missing project selection hint: %v", err)
+	}
+}
+
 func TestStableExitCodes(t *testing.T) {
 	for _, tc := range []struct {
 		err  error

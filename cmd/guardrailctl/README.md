@@ -20,7 +20,8 @@ guardrail_credentials_dir=$(mktemp -d)
 
 Scene creation initializes a Scene with the supplied Spec. Use `policy draft
 save <policyId> --spec FILE` to update a draft, then `policy draft publish
-<policyId> --spec FILE` to publish a reviewed revision.
+<policyId> --spec FILE` to publish a reviewed revision. Activate its returned
+Revision ID with `policy revision activate <policyId> <revisionId>`.
 For retries after an uncertain POST result, reuse the same `--operation-id` on
 `scene create`, `policy draft publish`, and `run credential rotate`.
 Run credential files must be regular files with mode `0600`.
