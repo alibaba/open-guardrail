@@ -183,16 +183,39 @@ func contractStorageSupportLevel(level capability.SupportLevel) (contract.Storag
 
 func (s *server) generatedRequestError(w http.ResponseWriter, r *http.Request, err error) {
 	paramName := ""
+	reason := "request parameter validation failed"
 	var required *contract.RequiredHeaderError
+	var requiredQuery *contract.RequiredParamError
 	var invalid *contract.InvalidParamFormatError
 	var multiple *contract.TooManyValuesForParamError
+	var unmarshaling *contract.UnmarshalingParamError
+	var cookie *contract.UnescapedCookieParamError
+	// Generated errors may embed caller-supplied values in their causes. Report
+	// only contract-owned parameter names and reasons, never err.Error().
 	switch {
 	case errors.As(err, &required):
 		paramName = required.ParamName
+		reason = "required header is missing"
+	case errors.As(err, &requiredQuery):
+		paramName = requiredQuery.ParamName
+		reason = "required query parameter is missing"
 	case errors.As(err, &invalid):
 		paramName = invalid.ParamName
+		reason = "invalid parameter format"
 	case errors.As(err, &multiple):
 		paramName = multiple.ParamName
+		reason = "expected exactly one value, got " + strconv.Itoa(multiple.Count)
+	case errors.As(err, &unmarshaling):
+		paramName = unmarshaling.ParamName
+		reason = "parameter cannot be decoded as JSON"
+	case errors.As(err, &cookie):
+		paramName = cookie.ParamName
+		reason = "cookie parameter cannot be unescaped"
+	}
+	if s.options.Logger != nil {
+		s.options.Logger.WarnContext(r.Context(), "request parameter validation failed",
+			"trace_id", requestTraceID(r), "route", r.Pattern,
+			"parameter", paramName, "reason", reason)
 	}
 	if paramName == "X-Guardrail-CSRF" {
 		if !s.trustedOrigin(w, r) {
@@ -201,7 +224,11 @@ func (s *server) generatedRequestError(w http.ResponseWriter, r *http.Request, e
 		writeError(w, r, http.StatusForbidden, "CSRF_REQUIRED", "Custom request header required")
 		return
 	}
-	writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "Invalid request")
+	message := "Invalid request"
+	if paramName != "" {
+		message = "Invalid parameter " + paramName + ": " + reason
+	}
+	writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", message)
 }
 
 func securityHeaders(next http.Handler) http.Handler {
