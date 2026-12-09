@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="../../pages/src/favicon.svg" width="56" alt="">
-
-# OpenGuardrail
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/logo-wordmark-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="../images/logo-wordmark-light.png">
+  <img src="../images/logo-wordmark-light.png" width="260" alt="OpenGuardrail">
+</picture>
 
 [English](../../README.md) | 简体中文
 

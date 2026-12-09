@@ -137,9 +137,9 @@ svg {
   font-weight:750
 }
 .brand svg {
-  width:27px;
-  height:31px;
-  color:var(--green)
+  width:28px;
+  height:28px;
+  flex-shrink:0
 }
 .brand-light {
   font-weight:500
@@ -759,8 +759,8 @@ svg {
   font-size:17px
 }
 .footer .brand svg {
-  width:22px;
-  height:26px
+  width:24px;
+  height:24px
 }
 .footer p {
   font-size:11px;
@@ -1188,8 +1188,8 @@ svg {
     font-size:18px
   }
   .brand svg {
-    width:24px;
-    height:28px
+    width:26px;
+    height:26px
   }
   .nav-shell {
     padding:0 24px

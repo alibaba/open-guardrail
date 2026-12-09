@@ -1,8 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="gr_spz_sh" x1="200" y1="145" x2="192" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="gr_spz_cp"><path d="M 128 196 C 160 183 184 167 184 148 H 202 A 18 18 0 0 0 220 130 C 220 192 172 218 128 234 V 196 Z"/></clipPath>
+  </defs>
   <rect width="1200" height="630" fill="#080c0a"/>
   <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif">
-    <path d="m100 65 16 6v14c0 10-16 19-16 19S84 95 84 85V71Z" stroke="#94efb9" fill="none" stroke-width="2"/>
-    <path d="m93 83 5 5 9-11" stroke="#94efb9" fill="none" stroke-width="2"/>
+    <g transform="translate(80 62) scale(0.165)">
+      <path fill="#F4F4F5" d="M 52 24 H 212 V 60 H 72 V 136 C 72 167 96 183 128 196 V 234 C 84 218 36 192 36 136 V 40 A 16 16 0 0 1 52 24 Z"/>
+      <path fill="#52525B" d="M 128 196 C 160 183 184 167 184 148 H 202 A 18 18 0 0 0 220 130 C 220 192 172 218 128 234 V 196 Z"/>
+      <path clip-path="url(#gr_spz_cp)" fill="url(#gr_spz_sh)" d="M 176 144 H 224 V 172 H 176 Z"/>
+      <path fill="#FB923C" fill-rule="evenodd" d="M 202 148 H 180 L 144 112 H 202 A 18 18 0 0 1 202 148 Z M 209.5 130 A 7.5 7.5 0 1 0 194.5 130 A 7.5 7.5 0 1 0 209.5 130 Z"/>
+      <path fill="#F4F4F5" d="M 94 112 H 128 L 164 148 H 130 Z"/>
+    </g>
     <text x="132" y="94" fill="#f0f5f1" font-size="30" font-weight="600">OpenGuardrail</text>
     <text x="84" y="260" fill="#f0f5f1" font-size="70" font-weight="650" letter-spacing="-3">让 Agent 行动。</text>
     <text x="84" y="350" fill="#94efb9" font-size="70" font-weight="650" letter-spacing="-3">让证据先行。</text>

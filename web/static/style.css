@@ -77,9 +77,9 @@ input[aria-invalid="true"] { border-color: #b42318; }
 .workspace-content { padding: 24px 28px; max-width: 1600px; margin: auto; }
 #shell.console-ready { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
 #sidebar { position: sticky; top: 0; height: 100vh; padding: 20px 14px 16px; background: #fff; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-.brand { display: flex; align-items: center; gap: 10px; color: #203e30; font-size: 17px; font-weight: 700; letter-spacing: -.5px; padding: 0 6px; }
+.brand { display: flex; align-items: center; gap: 10px; color: #18181b; font-size: 17px; font-weight: 700; letter-spacing: -.5px; padding: 0 6px; }
 .brand:hover { text-decoration: none; }
-.brand-mark { width: 30px; height: 33px; border-radius: 9px 9px 13px 13px; background: #187052; display: grid; place-items: center; color: #fff; font-size: 19px; }
+.brand-mark { width: 30px; height: 30px; flex-shrink: 0; display: block; }
 .nav-caption { margin: 44px 12px 12px; font-size: 10px; letter-spacing: 1.8px; color: #71717a; font-weight: 650; }
 .nav-item { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; color: #52525b; background: transparent; margin: 3px 0; padding: 12px; font-size: 13px; }
 .nav-item:hover { background: #f4f4f5; }
