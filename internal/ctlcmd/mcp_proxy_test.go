@@ -254,7 +254,7 @@ func TestMCPApprovalBindingAndCredential(t *testing.T) {
 	api, server := newMCPTestAPI(t)
 	p := mcpDeleteProxy(t, server.URL)
 	reply := mcpTestBlocked(t, p, map[string]any{"path": "tmp/a.log"})
-	for _, expected := range []string{"run_1", "guardrailctl run revision", "--submission-credential-file", "--submission <submission.json>"} {
+	for _, expected := range []string{"run_1", "guardrailctl run revision get", "guardrailctl run submission create", "--credential-file", "--file <submission.json>"} {
 		if !strings.Contains(reply, expected) {
 			t.Fatalf("missing guidance %q: %s", expected, reply)
 		}
@@ -608,6 +608,9 @@ func TestMCPFrameBoundsAndPrivateDirectory(t *testing.T) {
 	}
 	public := filepath.Join(t.TempDir(), "public")
 	if err := os.Mkdir(public, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(public, 0755); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := prepareMCPRunDir(public); err == nil {

@@ -116,7 +116,7 @@ class CleanupTests(unittest.TestCase):
 
         def lose_ack(*args, **kwargs):
             result = original(*args, **kwargs)
-            if args[:2] == ("run", "submit"):
+            if args[:3] == ("run", "submission", "create"):
                 raise TimeoutError("injected lost acknowledgement")
             return result
 
@@ -129,7 +129,7 @@ class CleanupTests(unittest.TestCase):
         with patch.object(self.app.gateway, "cli", wraps=original) as cli:
             replay = self.app.submit(prepared["runId"], self.checks())
         self.assertEqual(replay["run"]["finalSubmissionId"], final["run"]["finalSubmissionId"])
-        self.assertFalse(any(call.args[:2] == ("run", "submit") for call in cli.call_args_list))
+        self.assertFalse(any(call.args[:3] == ("run", "submission", "create") for call in cli.call_args_list))
         self.app.execute(prepared["runId"], prepared["targets"])
         self.assertEqual(self.names(), {"orders.csv", "config.yaml"})
 

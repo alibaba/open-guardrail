@@ -29,7 +29,7 @@ guardrailctl audit export --server http://127.0.0.1:8080 \
 ## Run 报告
 
 ```sh
-guardrailctl run report --server http://127.0.0.1:8080 \
+guardrailctl run report export --server http://127.0.0.1:8080 \
   --output ./run-report.json run_REPLACE_ME
 ```
 

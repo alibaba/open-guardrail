@@ -66,7 +66,7 @@ class Cleanup:
                     time.sleep(.05)
             self.gateway = runtime.Gateway(binaries / "guardrailctl", self.origin, self.private)
             self.capabilities = json.loads(runtime.command(str(binaries / "guardrailctl"),
-                                                       "--server", self.origin, "capabilities"))
+                                                       "--server", self.origin, "--format", "json", "capabilities"))
 
             self.policy = runtime.policy_yaml(2)
             self.gateway.publish(self.policy, self.private)
@@ -88,8 +88,8 @@ class Cleanup:
                     "decisionExpiresAt", "policyRevisionId", "specDigest", "finalSubmissionId") if key in final}
             else:
                 item.update(run=final, revision=record["revision"], acceptedSubmission=(
-                    self.gateway.cli("run", "submission",
-                        "--submission-id", final["finalSubmissionId"], record["runId"])
+                    self.gateway.cli("run", "submission", "get",
+                        record["runId"], final["finalSubmissionId"])
                     if final.get("finalSubmissionId") else None))
             records.append(item)
         return {"mode": "isolated-file-cleanup-preview", "server": self.origin,
@@ -123,9 +123,9 @@ class Cleanup:
         runtime.private_json(directory / "change.json", change)
         created = self.gateway.cli("run", "create",
                                   "--scene", "file-cleanup", "--change-set", str(directory / "change.json"),
-                                  "--operation-id", requestId + "-create", "--submission-credential-file",
+                                  "--operation-id", requestId + "-create", "--credential-file",
                                   str(directory / "credential.json"))
-        revision = self.gateway.cli("run", "revision",  created["id"])
+        revision = self.gateway.cli("run", "revision", "get", created["id"])
         if (revision["id"] != created["policyRevisionId"] or revision["digest"] != created["specDigest"]
                 or revision["yaml"] != self.policy):
             raise InputError("Run policy differs from the policy selected for this task")
@@ -171,8 +171,8 @@ class Cleanup:
             runtime.private_json(path, snapshot)
         credential = record["directory"] / "credential.json"
         if "submission" not in record:
-            self.gateway.cli("run", "submit", "--submission-credential-file", str(credential),
-                             "--submission", str(path), "--operation-id", record["requestId"] + "-submit", runId)
+            self.gateway.cli("run", "submission", "create", "--credential-file", str(credential),
+                             "--file", str(path), "--operation-id", record["requestId"] + "-submit", runId)
             record["submission"] = snapshot
         # Acknowledged terminal submissions need only an authoritative read on
         # retry. Keep the credential only while the submit outcome is uncertain.

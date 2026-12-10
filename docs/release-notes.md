@@ -2,9 +2,17 @@
 
 ## Unreleased
 
-- Add outbound-message and refund reference Specs and a Python execution-side
-  callback gate requiring a current ALLOW bound to the exact Scene and action.
-
+- `guardrailctl` now uses resource/action commands. Replace `scene apply` with
+  `scene create` followed, for existing Scenes, by `policy draft save`,
+  `policy draft publish`, and `policy revision activate`; `binding put` with
+  `binding set`; `run submit` with `run submission create`; `run revision` with
+  `run revision get`; `run submission --submission-id` with `run submission get`;
+  `run report` with `run report export`; and `run rotate-credential` with
+  `run credential rotate`. Rename `--submission-credential-file` to
+  `--credential-file` and `--submission` to `--file`. The default output is now
+  `table`; automation must pass `--format json` (or `-f json`). `guardrailctl
+  mcp` now requires the separately installed `guardrailctl-mcp` plugin; the
+  `mcp-proxy` compatibility entrypoint remains available.
 
 - Recovery adapters exchange command input and output as UTF-8 so Chinese and
   other non-ASCII evidence remains unchanged under non-UTF-8 system locales.
@@ -40,7 +48,7 @@
   code units each; Evidence query/result summaries accept up to 4096 each.
   Per-Evidence 16 KiB, 100-Evidence and 1 MiB request limits still apply. Align
   clients and the receiving service before sending longer summaries.
-- `guardrailctl mcp-proxy` selectively gates stdio MCP tool calls with
+- The separate `guardrailctl-mcp` plugin, invoked as `guardrailctl mcp`, selectively gates stdio MCP tool calls with
   argument-bound Runs, expiring ALLOW reuse, conservative single-statement SQL
   recognition and downstream `destructiveHint` annotations. Ordinary calls make
   no OpenGuardrail HTTP requests. The integration includes a database-write
@@ -85,6 +93,9 @@
   reports Python/Go requirements, build progress and startup exit codes.
 - The optional local demo supports Python 3.9+, including the default Python on
   older macOS installations. Maintainer release scripts still need Python 3.12+.
+
+- Add outbound-message and refund reference Specs and a Python execution-side
+  callback gate requiring a current ALLOW bound to the exact Scene and action.
 
 ## Development preview
 

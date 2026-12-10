@@ -147,11 +147,20 @@ func (w *mcpProxyWhen) matches(args map[string]any) bool {
 	return true
 }
 
+// MCPPluginMain is the entry point for the separately installed MCP plugin.
+func MCPPluginMain(args []string, in io.Reader, out, diagnostic io.Writer) int {
+	if err := runMCPProxy(args, in, out, diagnostic); err != nil {
+		fmt.Fprintln(diagnostic, err)
+		return commandExitCode(err)
+	}
+	return 0
+}
+
 func runMCPProxy(args []string, in io.Reader, out, diagnostic io.Writer) error {
 	flags := flag.NewFlagSet("mcp-proxy", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	flags.Usage = func() {
-		fmt.Fprintln(diagnostic, "Usage: guardrailctl mcp-proxy --config POLICY.yaml [--server URL] [--run-dir DIR] -- <downstream-cmd> [args...]")
+		fmt.Fprintln(diagnostic, "Usage: guardrailctl mcp --config POLICY.yaml [--server URL] [--run-dir DIR] -- <downstream-cmd> [args...]")
 		flags.PrintDefaults()
 	}
 	configName := flags.String("config", "", "MCP proxy policy YAML")
@@ -185,7 +194,10 @@ func runMCPProxy(args []string, in io.Reader, out, diagnostic io.Writer) error {
 		cfg.Server = *server
 	}
 	if cfg.Server == "" {
-		cfg.Server = defaultServerURL()
+		cfg.Server = os.Getenv("GUARDRAIL_SERVER_URL")
+		if cfg.Server == "" {
+			cfg.Server = defaultServerURL()
+		}
 	}
 	origin, err := parseServer(cfg.Server)
 	if err != nil || origin.Path != "" {
@@ -426,7 +438,7 @@ func (p *mcpProxy) createGateRun(ctx context.Context, rule mcpProxyRule, tool st
 		return fmt.Sprintf("%s; Run creation operation ID: %s. Inspect server state before retrying the original tool call without _guardrail_run_id; this proxy cannot adopt Runs created by a separate CLI.", err, operationID)
 	}
 	p.issued[runID] = key
-	return fmt.Sprintf("OpenGuardrail blocked tool %q (rule: %s, scene: %s).\nRun created: %s\nSubmission credential file (0600): %s\n\nNext steps:\n1. Inspect frozen policy: guardrailctl run revision --server %s %s\n2. Collect required evidence and submit: guardrailctl run submit --server %s --submission-credential-file %s --submission <submission.json> %s\n3. Retry this exact tool call with the same arguments plus %q: %q.",
+	return fmt.Sprintf("OpenGuardrail blocked tool %q (rule: %s, scene: %s).\nRun created: %s\nSubmission credential file (0600): %s\n\nNext steps:\n1. Inspect frozen policy: guardrailctl run revision get --server %s %s\n2. Collect required evidence and submit: guardrailctl run submission create --server %s --credential-file %s --file <submission.json> %s\n3. Retry this exact tool call with the same arguments plus %q: %q.",
 		tool, rule.Name, rule.Scene, runID, credentialPath, mcpShellQuote(p.config.Server), mcpShellQuote(runID), mcpShellQuote(p.config.Server), mcpShellQuote(credentialPath), mcpShellQuote(runID), mcpRunIDArg, runID)
 }
 

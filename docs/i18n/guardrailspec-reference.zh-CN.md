@@ -85,15 +85,15 @@ spec:
 启动服务并使用管理员 CLI 会话，从仓库根目录发布 YAML：
 
 ```sh
-guardrailctl scene apply --key file-cleanup --name 'File cleanup' \
-  --spec ./file-cleanup.yaml --publish
+guardrailctl scene create --key file-cleanup --name 'File cleanup' \
+  --spec ./file-cleanup.yaml
 ```
 
 ## 常见错误
 
 | 写法 | 问题 | 正确做法 |
 | --- | --- | --- |
-| 在 YAML 中写 `sceneKey` 或 `runTtlSeconds` | 两者属于 Scene，不属于 Spec。 | 用 `scene apply --key` 选择 Scene；另行配置 Run 截止时间。 |
+| 在 YAML 中写 `sceneKey` 或 `runTtlSeconds` | 两者属于 Scene，不属于 Spec。 | 用 `scene create --key` 选择 Scene；另行配置 Run 截止时间。 |
 | 在 Check 中写 `requirement: SQL must have WHERE` | `requirement` 不是现有字段。 | 填写 `description`、`instructions`、三个 `criteria` 值及 `evidenceRequirements`。 |
 | 只在 `criteria` 里写通过条件 | 文本不会自动检查系统或证明观测为真。 | 由外部集成采集证据，并随适用结论提交。 |
 | `validForSeconds: "300"` 或 `validForSeconds: 0300` | 唯一的数字字段不能加引号或前导零。 | 使用 `validForSeconds: 300`。 |

@@ -95,7 +95,7 @@ class GitHubActionsAssetsTest(unittest.TestCase):
         script = extract_action_script()
         for removed_flag in ("--key-file", "--token-file", "--run-id"):
             self.assertNotIn(removed_flag, script)
-        self.assertIn("--submission-credential-file", script)
+        self.assertIn("--credential-file", script)
         self.assertIn('"$decision" != "ALLOW"', script)
         self.assertIn('"$result" != "PASS"', script)
         self.assertIn('"$status" != "FINISHED"', script)
@@ -163,20 +163,32 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                 f"args_log = pathlib.Path({str(args_log)!r})\n"
                 f"responses = json.loads(pathlib.Path({str(responses_file)!r}).read_text())\n"
                 "argv = sys.argv[1:]\n"
+                "if argv[:2] == ['--format', 'json']:\n"
+                "    argv = argv[2:]\n"
                 "with args_log.open('a', encoding='utf-8') as f:\n"
                 "    f.write(json.dumps(argv) + '\\n')\n"
-                "if argv[:2] == ['scene', 'apply']:\n"
+                "if argv[:2] == ['scene', 'create']:\n"
+                "    if responses.get('scene_exists'):\n"
+                "        sys.exit(1)\n"
+                "    print('{}')\n"
+                "elif argv[:2] == ['scene', 'get']:\n"
+                "    print(json.dumps(responses['scene']))\n"
+                "elif argv[:3] == ['policy', 'draft', 'save']:\n"
+                "    print('{}')\n"
+                "elif argv[:3] == ['policy', 'draft', 'publish']:\n"
+                "    print(json.dumps(responses['published_revision']))\n"
+                "elif argv[:3] == ['policy', 'revision', 'activate']:\n"
                 "    print('{}')\n"
                 "elif len(argv) >= 2 and argv[0] == 'run' and argv[1] == 'create':\n"
-                "    idx = argv.index('--submission-credential-file')\n"
+                "    idx = argv.index('--credential-file')\n"
                 "    cred_path = pathlib.Path(argv[idx + 1])\n"
                 "    cred_path.write_text('{\"token\":\"ogrt_mock\"}', encoding='utf-8')\n"
                 "    cred_path.chmod(0o600)\n"
                 "    print(json.dumps(responses['create']))\n"
-                "elif argv[:2] == ['run', 'revision']:\n"
+                "elif argv[:3] == ['run', 'revision', 'get']:\n"
                 "    print(json.dumps(responses['revision']))\n"
-                "elif argv[:2] == ['run', 'submit']:\n"
-                "    snapshot = pathlib.Path(argv[argv.index('--submission') + 1]).read_text()\n"
+                "elif argv[:3] == ['run', 'submission', 'create']:\n"
+                "    snapshot = pathlib.Path(argv[argv.index('--file') + 1]).read_text()\n"
                 "    (args_log.parent / 'submitted.json').write_text(snapshot)\n"
                 "    print('{}')\n"
                 "elif len(argv) >= 2 and argv[0] == 'run' and argv[1] == 'wait':\n"
@@ -260,6 +272,48 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                     "decisionExpiresAt": int(time.time()) + 600},
         }
 
+    def test_existing_scene_activates_published_revision_before_run_creation(self):
+        responses = {
+            "scene_exists": True,
+            "scene": {"defaultPolicyId": "policy-existing"},
+            "published_revision": {"id": "revision-new"},
+            "create": {"id": "run_new", "status": "OPEN"},
+        }
+        proc, outputs, calls, _ = self._run_action(
+            "create", responses,
+            extra_env={"OG_SPEC_FILE_INPUT": str(GHA_DIR / "release-gate.yaml"),
+                       "OG_OPERATION_ID": "attempt-1"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["run-id"], "run_new")
+        self.assertEqual([call[:3] for call in calls], [
+            ["scene", "create", "--server"],
+            ["scene", "get", "--server"],
+            ["policy", "draft", "save"],
+            ["policy", "draft", "publish"],
+            ["policy", "revision", "activate"],
+            ["run", "create", "--server"],
+        ])
+        self.assertIn("policy-existing", calls[2])
+        self.assertIn("policy-existing", calls[3])
+        self.assertEqual(calls[3][-2:], ["--operation-id", "attempt-1-publish"])
+        self.assertEqual(calls[4][-2:], ["policy-existing", "revision-new"])
+        self.assertEqual(calls[5][-2:], ["--operation-id", "attempt-1"])
+
+    def test_existing_scene_rejects_publish_without_revision_id(self):
+        responses = {
+            "scene_exists": True,
+            "scene": {"defaultPolicyId": "policy-existing"},
+            "published_revision": {},
+        }
+        proc, _, calls, _ = self._run_action(
+            "create", responses,
+            extra_env={"OG_SPEC_FILE_INPUT": str(GHA_DIR / "release-gate.yaml")},
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Failed to parse Revision ID", proc.stdout)
+        self.assertEqual(len(calls), 4)
+
     def _sample_command(self, filename):
         return shlex.join([sys.executable, str(GHA_DIR / "example/assess.py"),
                            "--signals", str(GHA_DIR / "example" / filename)])
@@ -276,16 +330,16 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                 self.assertEqual(proc.returncode == 0, verdict == "PASS", proc.stdout + proc.stderr)
                 self.assertEqual(values["result"], verdict)
                 self.assertEqual([call[:2] for call in calls], [
-                    ["scene", "apply"], ["run", "create"], ["run", "revision"],
-                    ["run", "submit"], ["run", "get"],
+                    ["scene", "create"], ["run", "create"], ["run", "revision"],
+                    ["run", "submission"], ["run", "get"],
                 ])
                 self.assertIn("attempt-1-submit", calls[3])
                 self.assertEqual(self.accepted_snapshot["verdict"], verdict)
                 self.assertEqual([c["checkId"] for c in self.accepted_snapshot["checks"]],
                                  ["freeze-window", "compatibility-and-blast-radius", "rollback-readiness"])
                 self.assertEqual(self.output_lines.count("run-id=run_eval"), 1)
-                credential = pathlib.Path(calls[1][calls[1].index("--submission-credential-file") + 1])
-                submission = pathlib.Path(calls[3][calls[3].index("--submission") + 1])
+                credential = pathlib.Path(calls[1][calls[1].index("--credential-file") + 1])
+                submission = pathlib.Path(calls[3][calls[3].index("--file") + 1])
                 self.assertNotEqual(credential.parent, submission.parent)
                 self.assertEqual(self.remaining_credentials, [])
                 self.assertNotIn("submission-credential-file", values)
@@ -315,7 +369,7 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.accepted_snapshot["checks"][0]["checkId"], "artifact-scan")
-        self.assertNotIn(["scene", "apply"], [call[:2] for call in calls])
+        self.assertNotIn(["scene", "create"], [call[:2] for call in calls])
 
     def test_evaluate_does_not_create_without_assessment_command(self):
         proc, _, calls, _ = self._run_action("evaluate", {})
@@ -358,7 +412,7 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                     extra_env={"OG_ASSESSMENT_COMMAND": command},
                 )
                 self.assertNotEqual(proc.returncode, 0)
-                self.assertNotIn(["run", "submit"], [call[:2] for call in calls])
+                self.assertNotIn(["run", "submission"], [call[:2] for call in calls])
                 self.assertEqual(self.remaining_credentials, [])
 
     def test_evaluate_rejects_wrong_frozen_revision_before_assessment(self):
@@ -392,7 +446,7 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
         self.assertEqual(outputs["run-id"], "run_123")
         self.assertEqual(cred_mode, 0o600)
         self.assertEqual(len(calls), 1)
-        self.assertIn("--submission-credential-file", calls[0])
+        self.assertIn("--credential-file", calls[0])
         self.assertIn("--business-id", calls[0])
         self.assertIn("gha-12345-1", calls[0])
         self.assertIn("--operation-id", calls[0])

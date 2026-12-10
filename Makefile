@@ -15,6 +15,7 @@ LDFLAGS := -X github.com/alibaba/open-guardrail/internal/buildinfo.Version=$(VER
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/open-guardrail ./cmd/open-guardrail
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/guardrailctl ./cmd/guardrailctl
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/guardrailctl-mcp ./cmd/guardrailctl-mcp
 
 generate:
 	$(GO) generate ./api/openapi

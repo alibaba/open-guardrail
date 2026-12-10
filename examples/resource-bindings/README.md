@@ -23,7 +23,7 @@ No model is required for this policy-selection walkthrough.
 ## Use an existing service
 
 Start with [Scene publication through the CLI](../../cmd/guardrailctl/README.md); no sign-in is required.
-Use the Policy ID returned by `scene apply` or an existing Policy in the same
+Use the Policy ID returned by `scene create` or an existing Policy in the same
 Scene. Keep credentials and input files in a private working directory.
 
 ```sh
@@ -32,14 +32,14 @@ policy_id=REPLACE_WITH_POLICY_ID
 revision_id=REPLACE_WITH_PUBLISHED_REVISION_ID
 
 # Follow the Policy's active Revision. Pass the unencoded resource ID.
-guardrailctl binding put --scene recovery --kind repository \
+guardrailctl binding set --scene recovery --kind repository \
   --resource-id 'team/repository' --policy-id "$policy_id"
 
 guardrailctl binding list --scene recovery --limit 20
 # If nextAfter is present, pass its exact value to --after on the next call.
 
 # Pin a published Revision belonging to the same Policy.
-guardrailctl binding put --scene recovery --kind repository \
+guardrailctl binding set --scene recovery --kind repository \
   --resource-id 'team/repository' --policy-id "$policy_id" \
   --revision-id "$revision_id"
 
@@ -54,12 +54,12 @@ JSON
 guardrailctl run create --scene recovery \
   --change-set change-set.json --resources resources.json \
   --operation-id example-operation-1 \
-  --submission-credential-file /absolute/private/new-run-credential.json
+  --credential-file /absolute/private/new-run-credential.json
 ```
 
 The Run output contains `policyId`, `policyRevisionId` and, for a matched binding,
 `selection` with active/pinned mode. Read it again with `run get` and fetch the
-frozen content with `run revision`. Changing a binding or activating a different
+frozen content with `run revision get`. Changing a binding or activating a different
 Revision affects new Runs. Existing Runs and exact idempotent replays retain their
 original Policy/Revision. Preserve the saved Submission Credential. A replay
 cannot disclose its plaintext again into a new file; inspect the Run and use the

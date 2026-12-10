@@ -87,7 +87,7 @@ To get the source, run `git clone https://github.com/alibaba/open-guardrail.git`
 
 **Optional file cleanup without a model.** From the checkout root, run `python3 examples/cleanup-demo/demo.py` and open the printed Demo URL (no login or password prompt is needed). Click **Run cleanup task** to see a request that includes an order file denied, then watch the narrower request delete just two temporary files. [File cleanup guide](examples/cleanup-demo/README.md)
 
-**Guard your own MCP tools (Cursor / Claude Code / Cline).** Install the latest `guardrailctl` (`go install github.com/alibaba/open-guardrail/cmd/guardrailctl@main` or `make build`), then wrap any stdio MCP server with `guardrailctl mcp-proxy`: ordinary unmatched calls pass through with zero HTTP overhead, while configured or `destructiveHint: true` calls require verified evidence bound to the exact arguments:
+**Guard your own MCP tools (Cursor / Claude Code / Cline).** Install `guardrailctl` and the separate `guardrailctl-mcp` plugin (`go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@main`, or `make build`), then wrap any stdio MCP server with `guardrailctl mcp`: ordinary unmatched calls pass through with zero HTTP overhead, while configured or `destructiveHint: true` calls require verified evidence bound to the exact arguments:
 
 ```json
 {
@@ -95,7 +95,7 @@ To get the source, run `git clone https://github.com/alibaba/open-guardrail.git`
     "postgres-guarded": {
       "command": "guardrailctl",
       "args": [
-        "mcp-proxy", "--config", "/path/to/example-policy.yaml",
+        "mcp", "--config", "/path/to/example-policy.yaml",
         "--", "npx", "-y", "@modelcontextprotocol/server-postgres", "postgres://..."
       ]
     }
@@ -259,7 +259,7 @@ script or agent. The examples cover local file operations and delivery workflows
 
 | Integration | Current status |
 | --- | --- |
-| [MCP Proxy (`guardrailctl mcp-proxy`)](integrations/mcp-proxy/README.md) | Selective stdio MCP guardrail proxy for Cursor, Claude Code, Cline, etc.: ordinary unmatched calls pass through, fail-closed SQL guard, `destructiveHint` auto-escalation, argument-hash replay protection |
+| [MCP Proxy (`guardrailctl mcp`)](integrations/mcp-proxy/README.md) | Selective stdio MCP guardrail proxy for Cursor, Claude Code, Cline, etc.: ordinary unmatched calls pass through, fail-closed SQL guard, `destructiveHint` auto-escalation, argument-hash replay protection |
 | [GitHub Actions](integrations/github-actions/README.md) | Composite Action (`action.yml`), 3-check production `release-gate.yaml` Spec, two-job workflow example and local runnable demo |
 | [Live file cleanup demo](examples/cleanup-demo/README.md) | Real Runs and guarded deletion in a disposable directory; predefined runner without a model |
 | [Local Recovery Agent demo](examples/agent-demo/README.md) | Synthetic observations; agent-driven assessment and a deterministic self-check |

@@ -83,7 +83,7 @@ export const copy = {
     "prereq": "For the source walkthrough, use Git, Make, Python 3.9+, the Go version in go.mod and a coding agent with shell access (Claude Code, Cursor, Codex, etc.).",
     "quickHints": [
       "First-batch rollout scenario: open the checkout in your coding agent and ask: Use $open-guardrail-demo to check the first batch and tell me whether the next batch can proceed.",
-      "Prebuilt native binaries (no Go, Node.js or Python needed for the service and CLI; Python 3.9+ for the optional cleanup demo). For guardrailctl mcp-proxy before the next tagged release, install from main with go install github.com/alibaba/open-guardrail/cmd/guardrailctl@main.",
+      "Prebuilt native binaries (no Go, Node.js or Python needed for the service and CLI; Python 3.9+ for the optional cleanup demo). For the separate MCP plugin before the next tagged release, install with go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@main and invoke guardrailctl mcp.",
       "File-cleanup scenario in pi / DSH (PreToolUse tool adapter): requires matching native binaries, Python, Node.js (22+ for pi / 24.9+ for DeepSeek Harness), pnpm for DSH and your host's model login. Full prerequisites are in the guide."
     ],
     "fullGuide": "Follow the complete guide",
@@ -238,7 +238,7 @@ export const copy = {
     "prereq": "源码体验需要 Git、Make、Python 3.9+、go.mod 指定的 Go 版本，以及支持执行命令的 AI 编程助手（如 Claude Code、Cursor、Codex 等）。",
     "quickHints": [
       "首批发布复核场景：在你的 AI 编程助手中打开仓库，发送：“用 $open-guardrail-demo 跑一遍首批检查，告诉我下一批能不能发。”",
-      "预构建原生二进制（运行服务与 CLI 无需 Go / Node.js / Python；可选文件清理示例需 Python 3.9+）。在新版 Release 发布前，体验 guardrailctl mcp-proxy 可通过 go install github.com/alibaba/open-guardrail/cmd/guardrailctl@main 从 main 安装。",
+      "预构建原生二进制（运行服务与 CLI 无需 Go / Node.js / Python；可选文件清理示例需 Python 3.9+）。在新版 Release 发布前，可通过 go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@main 安装独立 MCP 插件，并使用 guardrailctl mcp 调用。",
       "pi / DSH 文件清理场景（PreToolUse 工具拦截适配器）：需配套原生二进制、Python、Node.js（pi 需 22+ / DeepSeek Harness 需 24.9+）、DSH 所需的 pnpm，以及在宿主工具中完成模型认证。完整前置条件见指南。"
     ],
     "fullGuide": "阅读完整指南",

@@ -66,7 +66,7 @@ class Smoke:
                             "--namespace", self.namespace, *args, **kwargs)
 
     def cli_json(self, *args):
-        return json.loads(self.command(self.cli, *args).stdout)
+        return json.loads(self.command(self.cli, "--format", "json", *args).stdout)
 
     def apply(self, obj):
         self.kubectl("apply", "-f", "-", input_text=json.dumps(obj))
@@ -178,8 +178,18 @@ class Smoke:
         if not path.exists():
             path.write_text((gate.ROOT / "examples/policies/recovery.yaml").read_text().replace(
                 "validForSeconds: 900", f"validForSeconds: {validity}"))
-        self.command(self.cli, "scene", "apply", "--key", "recovery", "--name", "Recovery",
-                     "--spec", str(path), "--publish")
+        scene = self.command(self.cli, "scene", "get", "recovery", "--format", "json", check=False)
+        if scene.returncode:
+            self.command(self.cli, "scene", "create", "--key", "recovery", "--name", "Recovery",
+                         "--spec", str(path))
+        else:
+            policy_id = json.loads(scene.stdout)["defaultPolicyId"]
+            self.command(self.cli, "policy", "draft", "save", policy_id, "--spec", str(path))
+            revision = self.cli_json("policy", "draft", "publish", policy_id, "--spec", str(path))
+            revision_id = revision.get("id")
+            if not isinstance(revision_id, str) or not revision_id:
+                raise RuntimeError("guardrailctl policy draft publish returned no Revision ID")
+            self.command(self.cli, "policy", "revision", "activate", policy_id, revision_id)
 
     def setup(self):
         self.publish_spec()
@@ -256,8 +266,8 @@ class Smoke:
         if case == "forged":
             token = agent / "run-credential.json"
             gate.private_json(token, bundle["runToken"])
-            self.command(self.cli, "run", "submit", "--submission-credential-file", str(token),
-                "--submission", str(path), "--operation-id", bundle["operationPrefix"] + "-submit", bundle["runId"])
+            self.command(self.cli, "run", "submission", "create", "--credential-file", str(token),
+                "--file", str(path), "--operation-id", bundle["operationPrefix"] + "-submit", bundle["runId"])
         else:
             self.command(sys.executable, "-m", "integrations.argo.agent_client", "submit", "--work-dir", str(agent),
                          "--submission", str(path), "--cli", self.cli)

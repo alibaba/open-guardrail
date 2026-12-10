@@ -80,7 +80,7 @@ Agent 会自动拉起本地临时服务，按 Spec 依次排查首批实例的�
 
 **可选：不用模型体验文件清理。** 在仓库根目录运行 `python3 examples/cleanup-demo/demo.py`，直接打开输出的 Demo 地址（无需登录，也无需手动设置密码）。点击「运行清理任务」，看看包含订单文件的请求如何被拦截，以及缩小范围后哪两个临时文件被删除。[文件清理指南](../../examples/cleanup-demo/README.md)
 
-**保护你自己的 MCP 工具（Cursor / Claude Code / Cline）。** 先安装最新版 `guardrailctl`（`go install github.com/alibaba/open-guardrail/cmd/guardrailctl@main` 或 `make build`），再用 `guardrailctl mcp-proxy` 包裹任意 stdio MCP Server：未命中门禁规则的普通调用零开销直通，命中规则（如 SQL 写操作）或声明了 `destructiveHint: true` 的高危调用必须针对精确参数提交证据并通过门禁后才会转发执行：
+**保护你自己的 MCP 工具（Cursor / Claude Code / Cline）。** 先安装 `guardrailctl` 和独立插件 `guardrailctl-mcp`（`go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@main` 或 `make build`），再用 `guardrailctl mcp` 包裹任意 stdio MCP Server：未命中门禁规则的普通调用零开销直通，命中规则（如 SQL 写操作）或声明了 `destructiveHint: true` 的高危调用必须针对精确参数提交证据并通过门禁后才会转发执行：
 
 ```json
 {
@@ -88,7 +88,7 @@ Agent 会自动拉起本地临时服务，按 Spec 依次排查首批实例的�
     "postgres-guarded": {
       "command": "guardrailctl",
       "args": [
-        "mcp-proxy", "--config", "/path/to/example-policy.yaml",
+        "mcp", "--config", "/path/to/example-policy.yaml",
         "--", "npx", "-y", "@modelcontextprotocol/server-postgres", "postgres://..."
       ]
     }
@@ -218,7 +218,7 @@ OpenGuardrail 校验提交内容并记录决策，执行工具在操作前核验
 
 | 集成 | 当前状态 |
 | --- | --- |
-| [MCP Proxy（`guardrailctl mcp-proxy`）](../../integrations/mcp-proxy/README.md) | 通用 stdio MCP 护栏代理（适配 Cursor / Claude Code / Cline 等）：未命中规则的普通调用直通、Fail-Closed SQL 防护、`destructiveHint` 自动升级、参数哈希防重放 |
+| [MCP Proxy（`guardrailctl mcp`）](../../integrations/mcp-proxy/README.md) | 通用 stdio MCP 护栏代理（适配 Cursor / Claude Code / Cline 等）：未命中规则的普通调用直通、Fail-Closed SQL 防护、`destructiveHint` 自动升级、参数哈希防重放 |
 | [GitHub Actions](../../integrations/github-actions/README.md) | 复合 Action（`action.yml`）、3 项生产 CD 检查 `release-gate.yaml`、双 Job 工作流示例与本地一键可跑 Demo |
 | [真实文件清理 Demo](../../examples/cleanup-demo/README.md) | 在临时目录中创建真实 Run 并执行受控删除；使用预设程序，未接入模型 |
 | [本地 Recovery Agent Demo](../../examples/agent-demo/README.md) | 使用模拟观测数据，支持 Agent 评估与确定性自检 |

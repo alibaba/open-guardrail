@@ -85,10 +85,10 @@ class AgentClientTest(unittest.TestCase):
                 if args[0] == "age":
                     gate.private_json(Path(args[args.index("-o") + 1]), bundle)
                     return ""
-                self.assertEqual(args[1:3], ("run", "submit"))
+                self.assertEqual(args[1:4], ("run", "submission", "create"))
                 self.assertNotIn("--key-file", args)
                 self.assertEqual(kwargs["env"]["OPEN_GUARDRAIL_URL"], "https://guardrail.example")
-                self.assertEqual(json.loads(Path(args[args.index("--submission-credential-file") + 1]).read_text()),
+                self.assertEqual(json.loads(Path(args[args.index("--credential-file") + 1]).read_text()),
                                  bundle["runToken"])
                 return "{}"
 

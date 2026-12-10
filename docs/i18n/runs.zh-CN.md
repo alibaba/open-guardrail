@@ -38,7 +38,7 @@ Content-Type: application/json
 guardrailctl run create \
   --scene recovery --change-set ./change-set.json \
   --operation-id create-123 \
-  --submission-credential-file "$guardrail_credentials_dir/run-credential.json"
+  --credential-file "$guardrail_credentials_dir/run-credential.json"
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
 guardrailctl run list \
@@ -62,8 +62,8 @@ Run 列表返回有界摘要，包含 `changeSetDigest`，不包含可能很大�
 创建或提交结果不确定时，重试保持相同操作 ID 和输入。重试前检查返回的 Run 及已保存凭据。凭据未保存时，可以在 Run 为 `OPEN` 时轮换。轮换使旧凭据失效，不延长截止时间：
 
 ```sh
-guardrailctl run rotate-credential \
-  --submission-credential-file "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
+guardrailctl run credential rotate \
+  --output "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
 ```
 
 API 路径为 `POST /runtime/v1alpha1/runs/{runId}/submission-credential:rotate`。只有匹配的 Run 凭据可以提交；CLI 从不覆盖已有凭据输出文件。
@@ -103,8 +103,8 @@ API 路径为 `POST /runtime/v1alpha1/runs/{runId}/submission-credential:rotate`
 保存为 `submission.json`，然后运行：
 
 ```sh
-guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir/run-credential.json" \
-  --submission ./submission.json --operation-id submit-123 run_EXAMPLE
+guardrailctl run submission create --credential-file "$guardrail_credentials_dir/run-credential.json" \
+  --file ./submission.json --operation-id submit-123 run_EXAMPLE
 ```
 
 `finishRun: false` 保存中间快照、递增 `latestSubmissionNo`，Run 保持 `OPEN`。`finishRun: true` 保存最终快照，原子地产生一个 Result 和 Decision，使 Run 进入 `FINISHED`。相同幂等键的精确重试返回原有 Submission，请求变化则冲突。
@@ -125,9 +125,8 @@ guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir
 Project 编排器无需策略管理权限，即可读取 Run 的 Revision 和 Submission：
 
 ```sh
-guardrailctl run revision "$RUN_ID"
-guardrailctl run submission \
-  --submission-id "$SUBMISSION_ID" "$RUN_ID"
+guardrailctl run revision get "$RUN_ID"
+guardrailctl run submission get "$RUN_ID" "$SUBMISSION_ID"
 ```
 
 它们分别对应 `GET /runtime/v1alpha1/runs/{runId}/policy-revision` 和 `GET /runtime/v1alpha1/runs/{runId}/submissions/{submissionId}`。后者返回 Submission 元数据及已持久化的 `snapshot`。两个读取接口都检查权限范围和 Run 归属，Run 提交凭据不能使用。对于已完成 Run，使用其 `finalSubmissionId` 作为 `SUBMISSION_ID`。Run 元数据不包含完整证据快照。

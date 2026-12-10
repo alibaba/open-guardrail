@@ -37,6 +37,7 @@ __pycache__/
 
 # Test, profiling and log outputs
 /coverage/
+/dist/
 coverage*.out
 coverage*.txt
 coverage*.html

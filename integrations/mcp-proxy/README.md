@@ -1,20 +1,20 @@
 # MCP guardrail proxy
 
-`guardrailctl mcp-proxy` wraps a local stdio MCP server. Ordinary tools pass
+`guardrailctl mcp` invokes the separately installed `guardrailctl-mcp` plugin and wraps a local stdio MCP server. Ordinary tools pass
 through without contacting OpenGuardrail. Matching tools require a frozen Run
 with `FINISHED`, `PASS`, `ALLOW` and an unexpired `decisionExpiresAt`.
 
 ## Quick start
 
-Build or install `guardrailctl` using the [CLI guide](../../cmd/guardrailctl/README.md).
+Build or install `guardrailctl` and `guardrailctl-mcp` using the [CLI guide](../../cmd/guardrailctl/README.md).
 Start your OpenGuardrail service, then publish the example database Scene:
 
 ```sh
-guardrailctl scene apply --server http://127.0.0.1:8080 \
+guardrailctl scene create --server http://127.0.0.1:8080 \
   --key db-write-guard --name db-write-guard \
-  --spec integrations/mcp-proxy/db-write-guard.yaml --publish
+  --spec integrations/mcp-proxy/db-write-guard.yaml
 
-guardrailctl mcp-proxy \
+guardrailctl mcp \
   --config integrations/mcp-proxy/example-policy.yaml \
   --server http://127.0.0.1:8080 -- /absolute/path/to/your-mcp-server arg1
 ```
@@ -45,7 +45,7 @@ Servers configuration. Replace all absolute paths and downstream arguments:
     "guarded-database": {
       "command": "/absolute/path/to/guardrailctl",
       "args": [
-        "mcp-proxy",
+        "mcp",
         "--config", "/absolute/path/to/example-policy.yaml",
         "--server", "http://127.0.0.1:8080",
         "--", "/absolute/path/to/your-mcp-server", "arg1"
@@ -65,10 +65,10 @@ A blocked call returns an MCP tool result with `isError: true`, the Run ID,
 private credential-file path and exact CLI commands:
 
 ```sh
-guardrailctl run revision --server http://127.0.0.1:8080 run_EXAMPLE
-guardrailctl run submit --server http://127.0.0.1:8080 \
-  --submission-credential-file /private/path/op_EXAMPLE.json \
-  --submission ./submission.json run_EXAMPLE
+guardrailctl run revision get --server http://127.0.0.1:8080 run_EXAMPLE
+guardrailctl run submission create --server http://127.0.0.1:8080 \
+  --credential-file /private/path/op_EXAMPLE.json \
+  --file ./submission.json run_EXAMPLE
 ```
 
 Read the frozen Revision and collect evidence for every required check. Submit

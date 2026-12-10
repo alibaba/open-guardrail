@@ -89,15 +89,15 @@ means `UNKNOWN / DENY`. See [Run evaluation](runs.md) for the submission format.
 ## Publish and use it
 
 ```sh
-guardrailctl scene apply --key file-cleanup --name 'File cleanup' \
-  --spec ./file-cleanup.yaml --publish
+guardrailctl scene create --key file-cleanup --name 'File cleanup' \
+  --spec ./file-cleanup.yaml
 ```
 
 ## Common mistakes
 
 | Input | Why it fails or misleads | Correct approach |
 | --- | --- | --- |
-| `sceneKey` or `runTtlSeconds` inside the YAML | They are Scene settings, not Spec fields. | Select the Scene with `scene apply --key`; configure its Run TTL separately. |
+| `sceneKey` or `runTtlSeconds` inside the YAML | They are Scene settings, not Spec fields. | Select the Scene with `scene create --key`; configure its Run TTL separately. |
 | `requirement: SQL must have WHERE` as a Check field | `requirement` is not in the schema. | Supply `description`, `instructions`, all three `criteria` values and `evidenceRequirements`. |
 | `criteria` says `PASS` without evidence | Criteria text does not run checks or prove observations. | Collect evidence in an external integration and submit it for the applicable verdict. |
 | `validForSeconds: "300"` or `validForSeconds: 0300` | The only numeric field must be an unquoted positive base-10 integer without leading zeros. | Use `validForSeconds: 300`. |

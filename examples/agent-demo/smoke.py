@@ -146,14 +146,13 @@ def main(argv=None):
             read_json(origin + "/runtime/v1alpha1/runs")
 
             def cli(*args, input_text=None):
-                return run(str(cli_bin), *args, env=environment, input_text=input_text)
+                return run(str(cli_bin), "--format", "json", *args, env=environment, input_text=input_text)
 
-            scene_args = ("scene", "apply", "--key", "recovery", "--name", "Recovery",
-                          "--spec", str(ROOT / "examples/policies/recovery.yaml"), "--publish")
-            cli(*scene_args)
-            repeated_scene = json.loads(cli(*scene_args))
-            if repeated_scene["draftChanged"] or repeated_scene["revision"]["revisionNumber"] != 1:
-                raise AssertionError("repeated Scene application changed the active Revision")
+            scene_args = ("scene", "create", "--key", "recovery", "--name", "Recovery",
+                          "--spec", str(ROOT / "examples/policies/recovery.yaml"))
+            initialized = json.loads(cli(*scene_args))
+            if initialized["revision"]["revisionNumber"] != 1:
+                raise AssertionError("Scene initialization did not publish Revision 1")
             private_values = []
             completed = {}
             for case in ("healthy", "unhealthy", "unknown", "forged"):
@@ -171,7 +170,7 @@ def main(argv=None):
                 created = json.loads(cli("run", "create",
                                          "--scene", "recovery", "--change-set", str(change),
                                          "--operation-id", "create-" + case,
-                                         "--submission-credential-file", str(token)))
+                                         "--credential-file", str(token)))
                 private_values.append(json.loads(token.read_text())["token"])
                 if created["status"] != "OPEN":
                     raise AssertionError(f"{case}: Run was not OPEN")
@@ -185,7 +184,7 @@ def main(argv=None):
                         "observedAt": datetime.now(timezone.utc).isoformat(),
                         "querySummary": "Read synthetic health observation",
                         "resultSummary": json.dumps(health, sort_keys=True)}]}]})
-                revision = json.loads(cli("run", "revision",  created["id"]))
+                revision = json.loads(cli("run", "revision", "get", created["id"]))
                 if revision["id"] != created["policyRevisionId"] or revision["digest"] != created["specDigest"]:
                     raise AssertionError("Run-scoped Revision disagrees with frozen reference")
                 agent_work = work / (case + "-agent")
@@ -198,8 +197,8 @@ def main(argv=None):
                     "--work-dir", str(agent_work), "--submission", str(submission),
                     "--cli", str(cli_bin), env=environment)
                 actual = json.loads(cli("run", "get",  created["id"]))
-                accepted = json.loads(cli("run", "submission",
-                    "--submission-id", actual["finalSubmissionId"], created["id"]))
+                accepted = json.loads(cli("run", "submission", "get",
+                    created["id"], actual["finalSubmissionId"]))
                 gate_state = work / (case + "-gate")
                 gate_state.mkdir(mode=0o700)
                 private_json(gate_state / "state.json", {"runId": created["id"],

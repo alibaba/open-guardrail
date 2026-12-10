@@ -32,14 +32,15 @@ columns and removes `spec_key` and its index.
 ## Initialize a Scene
 
 ```sh
-guardrailctl scene apply --key recovery --name Recovery \
-  --spec ./examples/policies/recovery.yaml --publish
+guardrailctl scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
 ```
 
-The first application validates the YAML and atomically creates the Scene,
-default Policy, Revision 1 and activation. A new Scene requires `--publish`.
-A repeat with the same content reuses the active Revision. An existing Scene can
-have its default Policy Draft saved without `--publish`.
+Scene creation validates the YAML and atomically creates the Scene,
+default Policy, Revision 1 and activation. Update an existing Policy with
+`guardrailctl policy draft save`, then publish it with
+`guardrailctl policy draft publish`, then activate the returned Revision ID with
+`guardrailctl policy revision activate <policyId> <revisionId>`.
 
 Administrators can also call `POST /api/v1alpha1/scenes/{key}:initialize` with
 `name`, `defaultPolicyName`, `yaml` and `Idempotency-Key`. The same key and request

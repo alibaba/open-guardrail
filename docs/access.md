@@ -20,10 +20,10 @@ the Run's credential, expiry, finalization, evidence or verdict checks.
 ```sh
 umask 077
 guardrail_credentials_dir=$(mktemp -d)
-guardrailctl scene apply --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml --publish
-guardrailctl run create --scene recovery --change-set ./change-set.json   --submission-credential-file "$guardrail_credentials_dir/run.json"
+guardrailctl scene create --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml
+guardrailctl run create --scene recovery --change-set ./change-set.json   --credential-file "$guardrail_credentials_dir/run.json"
 guardrailctl run get run_EXAMPLE
-guardrailctl run submit run_EXAMPLE --submission ./submission.json   --submission-credential-file "$guardrail_credentials_dir/run.json"
+guardrailctl run submission create run_EXAMPLE --file ./submission.json   --credential-file "$guardrail_credentials_dir/run.json"
 ```
 
 Credential files must be private regular files with mode `0600`. Store them outside

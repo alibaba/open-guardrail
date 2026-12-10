@@ -52,7 +52,7 @@ execution receipts or guarantee an event for every read.
 ## Run report
 
 ```sh
-guardrailctl run report --server http://127.0.0.1:8080 \
+guardrailctl run report export --server http://127.0.0.1:8080 \
   --output ./run-report.json run_REPLACE_ME
 ```
 

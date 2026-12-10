@@ -181,11 +181,11 @@ class RecoveryGateTest(unittest.TestCase):
                 self.assertEqual(bundle["runToken"]["token"], "test-only")
                 Path(command[command.index("-o") + 1]).write_text("encrypted-test")
                 return ""
-            if command[2] == "create":
-                gate.private_json(Path(command[command.index("--submission-credential-file") + 1]),
+            if command[4] == "create":
+                gate.private_json(Path(command[command.index("--credential-file") + 1]),
                                   {"runId": "run_test", "token": "test-only"})
                 return json.dumps({"id": "run_test", "status": "OPEN"})
-            if command[2] == "revision":
+            if command[4] == "revision":
                 return json.dumps({"id": "rev_test", "digest": "digest", "yaml": "kind: GuardrailSpec"})
             return json.dumps({"policyRevisionId": "rev_test", "specDigest": "digest", "latestSubmissionNo": 0})
 

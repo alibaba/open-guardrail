@@ -17,7 +17,7 @@
 
 ## 按你的场景快速上手
 
-- **保护 Cursor / Claude Code / Cline 的高危 MCP 工具：** 使用 `guardrailctl mcp-proxy`，未命中门禁规则的普通调用零开销直通，写库和破坏性调用按精确参数强制举证。详见 [MCP Proxy 接入指南](../../integrations/mcp-proxy/README.md)。
+- **保护 Cursor / Claude Code / Cline 的高危 MCP 工具：** 安装独立插件 `guardrailctl-mcp` 后使用 `guardrailctl mcp`，未命中门禁规则的普通调用零开销直通，写库和破坏性调用按精确参数强制举证。详见 [MCP Proxy 接入指南](../../integrations/mcp-proxy/README.md)。
 - **在 GitHub Actions 中卡点生产发布：** 直接复用复合 Action 与 3 项生产检查模板 `release-gate.yaml`。详见 [GitHub Actions 发布门禁](../../integrations/github-actions/README.md)。
 - **体验 30 秒首批发布复核：** [让你的 AI 编程助手跑一遍首批检查](getting-started.zh-CN.md#跑一遍首批检查)，直观感受 Agent 如何顺着写库报错反查出“已扣款但状态仍停留在 `pending`”的订单并阻止下一批放量。
 - **下载单二进制或体验插件：** 直接[下载原生二进制包](native-install.zh-CN.md)（运行无需 Go/Node/Python 环境），或在 pi / DeepSeek Harness 中体验 [Agent 插件](../plugin-trial.zh-CN.md)。

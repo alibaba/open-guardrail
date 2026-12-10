@@ -5,23 +5,27 @@
 | 命令 | 凭据 |
 | --- | --- |
 | `status`、`version`、`capabilities` | 无需凭据 |
-| `scene apply`、`binding list/put/delete`、`audit list/export` | 无需凭据 |
-| `run create/get/wait/list/report/revision/submission/rotate-credential` | 无需凭据 |
-| `run submit` | 绑定对应 Run 的提交凭据 |
-| `mcp-proxy` | 为每个受保护 Run 创建凭据并保存到私有文件 |
+| `scene`、`policy`、`binding`、`audit` | 无需凭据 |
+| `run create/get/wait/list/report/revision/submission/credential` | 无需凭据 |
+| `run submission create` | 绑定对应 Run 的提交凭据 |
+| `mcp`（独立插件） | 为每个受保护 Run 创建凭据并保存到私有文件 |
 
 ```sh
-guardrailctl scene apply --key recovery --name Recovery   --spec ./examples/policies/recovery.yaml --publish
+guardrailctl scene create --key recovery --name Recovery \
+  --spec ./examples/policies/recovery.yaml
+guardrailctl policy list --scene recovery
 umask 077
 guardrail_credentials_dir=$(mktemp -d)
 ```
 
-Scene apply 复用匹配的 Scene、保存发生变化的草稿，并可选择发布。新 Scene 必须带 --publish；已有 Scene 可以保存不完整草稿。遇到冲突时失败，不覆盖其他编辑。Run 凭据文件必须是权限为 0600 的普通文件。
+Scene create 初始化新的 Scene。已有 Policy 可先用 `policy draft save <policyId> --spec FILE` 保存草稿，再用 `policy draft publish <policyId> --spec FILE` 发布审阅后的修订。Run 凭据文件必须是权限为 0600 的普通文件。
+当 POST 结果不确定而需要重试时，`scene create`、`policy draft publish`、`run credential rotate` 应复用同一个 `--operation-id`。
 
 ## MCP 标准输入输出代理
 
 ```sh
-guardrailctl mcp-proxy --config ./policy.yaml [--server URL] [--run-dir DIR] -- downstream-command args
+go install github.com/alibaba/open-guardrail/cmd/guardrailctl-mcp@latest
+guardrailctl mcp --config ./policy.yaml [--server URL] [--run-dir DIR] -- downstream-command args
 ```
 
 代理直接转发普通工具调用，不发送 HTTP 请求；匹配规则或标记为破坏性操作的工具，必须通过绑定精确参数的不可变 Run 才能执行。
@@ -35,16 +39,15 @@ Run 的创建、查询和凭据轮换均可直接使用。省略资源时，run 
 guardrailctl run create \
   --scene recovery --change-set ./change-set.json \
   --operation-id pipeline-123 \
-  --submission-credential-file "$guardrail_credentials_dir/run-credential.json"
+  --credential-file "$guardrail_credentials_dir/run-credential.json"
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
-guardrailctl run revision run_EXAMPLE
-guardrailctl run submission \
-  --submission-id sub_EXAMPLE run_EXAMPLE
+guardrailctl run revision get run_EXAMPLE
+guardrailctl run submission get run_EXAMPLE sub_EXAMPLE
 guardrailctl run list \
   --scene recovery --status OPEN --limit 20
-guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir/run-credential.json" \
-  --submission ./submission.json --operation-id submit-123 run_EXAMPLE
+guardrailctl run submission create --credential-file "$guardrail_credentials_dir/run-credential.json" \
+  --file ./submission.json --operation-id submit-123 run_EXAMPLE
 ```
 
 `run wait` 轮询权威 Run，直到进入 `FINISHED` 或 `EXPIRED`，再输出最终 Run 文档。默认等待到 Run 自身截止时间；`--timeout` 可以设置更早的限制，`--interval` 控制轮询周期。退出码 0 表示 `FINISHED`；`EXPIRED` 会打印状态并以非零退出，因为截止前没有最终 Submission。
@@ -52,8 +55,8 @@ guardrailctl run submit --submission-credential-file "$guardrail_credentials_dir
 传输错误、`5xx` 和 `429` 会在截止前重试，认证及其他客户端错误立即返回。获知 Run 截止时间前，连接重试最多持续 30 秒；`429` 的 `Retry-After` 大于 `--interval` 时，在截止时间内遵从它。等待只观察 Run；调用方执行受保护操作前，仍须核验 Decision、有效期和证据。
 
 ```sh
-guardrailctl run rotate-credential \
-  --submission-credential-file "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
+guardrailctl run credential rotate \
+  --output "$guardrail_credentials_dir/replacement-run-credential.json" run_EXAMPLE
 ```
 
 CLI 创建权限为 `0600` 的凭据文件，从不打印原始令牌。`run list` 按创建时间倒序返回有界轻量摘要，其中包含 `changeSetDigest`，省略可能很大的 `changeSet`；需要完整不可变输入时使用 `run get`。将响应的 `nextCursor` 原样传入 `--cursor` 获取下一页；游标是不透明值，调用方不能自行构造。
@@ -64,7 +67,7 @@ CLI 创建权限为 `0600` 的凭据文件，从不打印原始令牌。`run lis
 guardrailctl run create \
   --scene release-check --business-id 'release-42/batch-1/attempt-1' \
   --change-set change-set.json --operation-id release-42-create \
-  --submission-credential-file "$guardrail_credentials_dir/release-42.json"
+  --credential-file "$guardrail_credentials_dir/release-42.json"
 guardrailctl run list \
   --scene release-check --business-id 'release-42/batch-1/attempt-1'
 ```
@@ -109,7 +112,7 @@ Jenkins、GitHub Actions 和 Argo 接入方案位于[集成目录](../../integra
 
 ```sh
 guardrailctl audit list --limit 20
-guardrailctl run report --output ./run-report.json run_EXAMPLE
+guardrailctl run report export --output ./run-report.json run_EXAMPLE
 ```
 
 导出结果有大小限制，并省略业务正文。筛选、分页及隐私边界见[审计与报告指南](audit-and-reports.zh-CN.md)。

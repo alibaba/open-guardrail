@@ -38,7 +38,7 @@ def verify(binaries):
             demo.wait_for_service(process, origin)
 
             def cli(*args, input_text=None, expected=0):
-                result = subprocess.run([str(binaries / "guardrailctl"), *args[:2], "--server", origin, *args[2:]],
+                result = subprocess.run([str(binaries / "guardrailctl"), "--format", "json", *args[:2], "--server", origin, *args[2:]],
                                         cwd=work, env=environment, input=input_text, text=True,
                                         capture_output=True, timeout=40)
                 if result.returncode != expected:
@@ -46,8 +46,8 @@ def verify(binaries):
                                        str(result.returncode) + "; expected " + str(expected))
                 return json.loads(result.stdout) if result.stdout.strip().startswith("{") else None
 
-            initialized = cli("scene", "apply",  "--key", "binding-demo",
-                              "--name", "Resource binding demo", "--spec", str(ROOT / "examples/policies/recovery.yaml"), "--publish")
+            initialized = cli("scene", "create",  "--key", "binding-demo",
+                              "--name", "Resource binding demo", "--spec", str(ROOT / "examples/policies/recovery.yaml"))
 
 
             def api(method, path, body):
@@ -65,12 +65,12 @@ def verify(binaries):
             api("PUT", "policies/" + policy["id"] + "/active-revision", {"policyRevisionId": first["id"]})
             prefix = ( "--scene", "binding-demo")
             for resource_id in (".", ".."):
-                cli("binding", "put", *prefix, "--kind", "repository", "--resource-id", resource_id, "--policy-id", policy["id"])
+                cli("binding", "set", *prefix, "--kind", "repository", "--resource-id", resource_id, "--policy-id", policy["id"])
                 cli("binding", "delete", *prefix, "--kind", "repository", "--resource-id", resource_id)
             resource_id = "demo/repository %2F?#中文"
             target = ("--kind", "repository", "--resource-id", resource_id)
-            cli("binding", "put", *prefix, *target, "--policy-id", policy["id"])
-            cli("binding", "put", *prefix, "--kind", "repository", "--resource-id", "z-last", "--policy-id", policy["id"])
+            cli("binding", "set", *prefix, *target, "--policy-id", policy["id"])
+            cli("binding", "set", *prefix, "--kind", "repository", "--resource-id", "z-last", "--policy-id", policy["id"])
             page = cli("binding", "list", *prefix, "--limit", "1")
             if page["items"][0]["resource"]["id"] != resource_id or not page.get("nextAfter"):
                 raise RuntimeError("Encoded resource or first page mismatch")
@@ -84,7 +84,7 @@ def verify(binaries):
             def create(name, resources=None, expected=0):
                 args = ["run", "create",  "--scene", "binding-demo",
                         "--change-set", str(change), "--operation-id", name,
-                        "--submission-credential-file", str(work / (name + ".json"))]
+                        "--credential-file", str(work / (name + ".json"))]
                 if resources is not None:
                     path = work / "resources.json"
                     path.write_text(json.dumps(resources))
@@ -100,7 +100,7 @@ def verify(binaries):
             api("PUT", "policies/" + policy["id"] + "/active-revision",
                 {"policyRevisionId": second["id"], "expectedActiveRevisionId": first["id"]})
             active = create("active", refs)
-            cli("binding", "put", *prefix, *target, "--policy-id", policy["id"], "--revision-id", first["id"])
+            cli("binding", "set", *prefix, *target, "--policy-id", policy["id"], "--revision-id", first["id"])
             pinned = create("pinned", refs)
             frozen = cli("run", "get",  old["id"])
             if (old["policyId"] != policy["id"] or frozen["policyRevisionId"] != first["id"] or
@@ -114,7 +114,7 @@ def verify(binaries):
             original.rename(work / "first.saved.json")
             create("first", refs, expected=5)
             create("partial", refs + [{"kind": "repository", "id": "unbound"}], expected=5)
-            cli("binding", "put", *prefix, "--kind", "repository", "--resource-id", "other",
+            cli("binding", "set", *prefix, "--kind", "repository", "--resource-id", "other",
                 "--policy-id", initialized["scene"]["defaultPolicyId"])
             create("conflict", refs + [{"kind": "repository", "id": "other"}], expected=5)
             for name, resources in (("omitted", None), ("unbound", [{"kind": "repository", "id": "unknown"}])):
@@ -156,10 +156,10 @@ def verify(binaries):
                                                   "querySummary": "Private source query", "resultSummary": "Private observed failure"}]}]}
             snapshot_path = work / "snapshot.json"
             snapshot_path.write_text(json.dumps(snapshot))
-            cli("run", "submit", "--submission-credential-file", str(work / "after-delete.json"),
-                "--submission", str(snapshot_path), "--operation-id", "diagnose", removed["id"])
+            cli("run", "submission", "create", "--credential-file", str(work / "after-delete.json"),
+                "--file", str(snapshot_path), "--operation-id", "diagnose", removed["id"])
             report_path = work / "run-report.json"
-            cli("run", "report",  "--output", str(report_path), removed["id"])
+            cli("run", "report", "export", "--output", str(report_path), removed["id"])
             report_text = report_path.read_text()
             report = json.loads(report_text)
             evidence = report["finalSubmission"]["checks"][0]["evidence"][0]

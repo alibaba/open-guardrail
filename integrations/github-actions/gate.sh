@@ -57,14 +57,35 @@ if ! jq -e -s 'length == 1 and (.[0] | type == "object")' "$changeset_file" > /d
 fi
 
 if [ -n "${OG_SPEC_FILE_INPUT:-}" ]; then
-  "$OG_CTL" scene apply --server "$OG_SERVER" --key "$OG_SCENE" \
-    --name "$OG_SCENE" --spec "$OG_SPEC_FILE_INPUT" --publish > "$work_dir/scene.json"
+  if "$OG_CTL" scene create --server "$OG_SERVER" --key "$OG_SCENE" \
+    --name "$OG_SCENE" --spec "$OG_SPEC_FILE_INPUT" > "$work_dir/scene.json" 2>/dev/null; then
+    :
+  else
+    "$OG_CTL" --format json scene get --server "$OG_SERVER" "$OG_SCENE" > "$work_dir/scene.json"
+    policy_id=$(jq -r '.defaultPolicyId // empty' "$work_dir/scene.json")
+    if [ -z "$policy_id" ]; then
+      echo "::error::Existing Scene has no default Policy"
+      exit 1
+    fi
+    "$OG_CTL" policy draft save --server "$OG_SERVER" "$policy_id" --spec "$OG_SPEC_FILE_INPUT" > /dev/null
+    publish_args=(--format json policy draft publish --server "$OG_SERVER" "$policy_id" --spec "$OG_SPEC_FILE_INPUT")
+    if [ -n "$OG_OPERATION_ID" ]; then
+      publish_args+=(--operation-id "$OG_OPERATION_ID-publish")
+    fi
+    revision_json=$("$OG_CTL" "${publish_args[@]}")
+    revision_id=$(printf '%s' "$revision_json" | jq -r '.id // empty')
+    if [ -z "$revision_id" ]; then
+      echo "::error::Failed to parse Revision ID from guardrailctl policy draft publish"
+      exit 1
+    fi
+    "$OG_CTL" policy revision activate --server "$OG_SERVER" "$policy_id" "$revision_id" > /dev/null
+  fi
 fi
 
 if [ "$OG_MODE" = "create" ] || [ "$OG_MODE" = "evaluate" ]; then
   cred_dir=$(mktemp -d)
   token_file="$cred_dir/submission-credential.json"
-  create_args=(run create --server "$OG_SERVER" --scene "$OG_SCENE" --change-set "$changeset_file" --submission-credential-file "$token_file")
+  create_args=(--format json run create --server "$OG_SERVER" --scene "$OG_SCENE" --change-set "$changeset_file" --credential-file "$token_file")
   if [ -n "$OG_BUSINESS_ID" ]; then
     create_args+=(--business-id "$OG_BUSINESS_ID")
   fi
@@ -91,7 +112,7 @@ if [ "$OG_MODE" = "create" ] || [ "$OG_MODE" = "evaluate" ]; then
   export OG_SPEC_FILE="$work_dir/spec.yaml"
   export OG_SUBMISSION_FILE="$work_dir/submission.json"
   printf '%s' "$run_json" > "$OG_RUN_FILE"
-  "$OG_CTL" run revision --server "$OG_SERVER" "$OG_RUN_ID" > "$work_dir/revision.json"
+  "$OG_CTL" --format json run revision get --server "$OG_SERVER" "$OG_RUN_ID" > "$work_dir/revision.json"
   if ! jq -e --slurpfile run "$OG_RUN_FILE" \
     '.id == $run[0].policyRevisionId and .digest == $run[0].specDigest' \
     "$work_dir/revision.json" > /dev/null; then
@@ -110,7 +131,7 @@ if [ "$OG_MODE" = "create" ] || [ "$OG_MODE" = "evaluate" ]; then
     echo "::error::Assessment must write a complete final Snapshot to OG_SUBMISSION_FILE"
     exit 1
   fi
-  submit_args=(run submit --server "$OG_SERVER" --submission-credential-file "$token_file" --submission "$OG_SUBMISSION_FILE")
+  submit_args=(run submission create --server "$OG_SERVER" --credential-file "$token_file" --file "$OG_SUBMISSION_FILE")
   if [ -n "$OG_OPERATION_ID" ]; then
     submit_args+=(--operation-id "$OG_OPERATION_ID-submit")
   fi
@@ -126,7 +147,7 @@ if [ "$OG_MODE" != "evaluate" ]; then
 fi
 
 if [ "$OG_MODE" = "gate" ]; then
-  wait_args=(run wait --server "$OG_SERVER")
+  wait_args=(--format json run wait --server "$OG_SERVER")
   if [ -n "$OG_WAIT_TIMEOUT" ]; then
     wait_args+=(--timeout "$OG_WAIT_TIMEOUT")
   fi
@@ -141,7 +162,7 @@ if [ "$OG_MODE" = "gate" ]; then
     exit "$wait_status"
   fi
 else
-  run_json=$("$OG_CTL" run get --server "$OG_SERVER" "$OG_RUN_ID")
+  run_json=$("$OG_CTL" --format json run get --server "$OG_SERVER" "$OG_RUN_ID")
 fi
 
 if ! printf '%s' "$run_json" | jq -e \
