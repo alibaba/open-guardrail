@@ -44,8 +44,10 @@ func configPath(repo, scope, client string) (string, error) {
 			return filepath.Join(os.Getenv("CODEX_HOME"), "hooks.json"), nil
 		}
 		return filepath.Join(root, ".codex", "hooks.json"), nil
+	case "cursor":
+		return filepath.Join(root, ".cursor", "hooks.json"), nil
 	default:
-		return "", errors.New("agent must be claude-code, codex or all")
+		return "", errors.New("agent must be claude-code, codex, cursor or all")
 	}
 }
 
@@ -105,6 +107,35 @@ func hookGroups(config map[string]any) (map[string]any, []any, error) {
 		}
 	}
 	return hooks, groups, nil
+}
+
+// Cursor keeps flat entries under an event name (no matcher group wrapping
+// the handler), so it needs its own read/remove helpers beside the
+// Claude Code-shaped PreToolUse groups.
+func cursorEntries(hooks map[string]any) ([]any, error) {
+	entries := []any{}
+	if raw, exists := hooks["beforeShellExecution"]; exists {
+		var ok bool
+		entries, ok = raw.([]any)
+		if !ok {
+			return nil, errors.New("existing beforeShellExecution field must be an array")
+		}
+	}
+	return entries, nil
+}
+
+func removeCursorCommand(entries []any, command string) ([]any, error) {
+	result := []any{}
+	for _, raw := range entries {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			return nil, errors.New("existing Cursor hook entry must be an object")
+		}
+		if command == "" || entry["command"] != command {
+			result = append(result, entry)
+		}
+	}
+	return result, nil
 }
 
 func removeCommand(groups []any, command string) ([]any, error) {
@@ -183,7 +214,7 @@ func handlerCommand(primary, fallback, client, config string) string {
 func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 	if client == "all" {
 		var records []SetupRecord
-		for _, name := range []string{"claude-code", "codex"} {
+		for _, name := range []string{"claude-code", "codex", "cursor"} {
 			values, err := Setup(repo, scope, name, dryRun)
 			if err != nil {
 				return records, err
@@ -219,7 +250,16 @@ func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 		handler["onFailure"] = "block"
 	}
 	group := map[string]any{"matcher": "Bash|shell|local_shell|exec_command", "hooks": []any{handler}}
+	var cursorEntry map[string]any
+	if client == "cursor" {
+		// The shell matcher keeps non-git commands on a zero-overhead
+		// pass-through; failClosed blocks if the checker crashes or times out.
+		cursorEntry = map[string]any{"command": command, "timeout": 15, "failClosed": true, "matcher": "git"}
+	}
 	definition, _ := json.Marshal(group)
+	if client == "cursor" {
+		definition, _ = json.Marshal(cursorEntry)
+	}
 	record := SetupRecord{Client: client, Scope: scope, Repo: repo, Config: config,
 		Command: command, ConfigDigest: localdaemon.Digest(definition)}
 	apply := func() error {
@@ -235,16 +275,33 @@ func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 		if err := localdaemon.ReadJSON(setupRecordPath(home, config), &previous); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		groups, err = removeCommand(groups, previous.Command)
-		if err != nil {
-			return err
+		if client == "cursor" {
+			entries, err := cursorEntries(hooks)
+			if err != nil {
+				return err
+			}
+			entries, err = removeCursorCommand(entries, previous.Command)
+			if err != nil {
+				return err
+			}
+			entries, err = removeCursorCommand(entries, command)
+			if err != nil {
+				return err
+			}
+			hooks["beforeShellExecution"] = append(entries, cursorEntry)
+			value["hooks"] = hooks
+		} else {
+			groups, err = removeCommand(groups, previous.Command)
+			if err != nil {
+				return err
+			}
+			groups, err = removeCommand(groups, command)
+			if err != nil {
+				return err
+			}
+			hooks["PreToolUse"] = append(groups, group)
+			value["hooks"] = hooks
 		}
-		groups, err = removeCommand(groups, command)
-		if err != nil {
-			return err
-		}
-		hooks["PreToolUse"] = append(groups, group)
-		value["hooks"] = hooks
 		if dryRun {
 			return nil
 		}
@@ -278,7 +335,7 @@ func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 
 func Uninstall(repo, scope, client string, dryRun bool) error {
 	if client == "all" {
-		for _, value := range []string{"claude-code", "codex"} {
+		for _, value := range []string{"claude-code", "codex", "cursor"} {
 			if err := Uninstall(repo, scope, value, dryRun); err != nil {
 				return err
 			}
@@ -315,12 +372,25 @@ func Uninstall(repo, scope, client string, dryRun bool) error {
 		if err != nil {
 			return err
 		}
-		groups, err = removeCommand(groups, record.Command)
-		if err != nil {
-			return err
+		if client == "cursor" {
+			entries, err := cursorEntries(hooks)
+			if err != nil {
+				return err
+			}
+			entries, err = removeCursorCommand(entries, record.Command)
+			if err != nil {
+				return err
+			}
+			hooks["beforeShellExecution"] = entries
+			value["hooks"] = hooks
+		} else {
+			groups, err = removeCommand(groups, record.Command)
+			if err != nil {
+				return err
+			}
+			hooks["PreToolUse"] = groups
+			value["hooks"] = hooks
 		}
-		hooks["PreToolUse"] = groups
-		value["hooks"] = hooks
 		if dryRun {
 			return nil
 		}

@@ -63,7 +63,7 @@ func NewCommand(in io.Reader, out, diagnostic io.Writer) *cobra.Command {
 	root.SetErr(diagnostic)
 	root.PersistentFlags().StringVar(&o.repo, "repo", ".", "project directory")
 	root.PersistentFlags().StringVar(&o.scope, "scope", "project", "project or user")
-	root.PersistentFlags().StringVar(&o.agent, "agent", "all", "claude-code, codex or all")
+	root.PersistentFlags().StringVar(&o.agent, "agent", "all", "claude-code, codex, cursor or all")
 	root.PersistentFlags().StringVar(&o.server, "server", "", "explicit loopback service origin")
 	root.PersistentFlags().StringVar(&o.format, "format", o.format, "table, plain or json")
 	root.PersistentFlags().StringVar(&o.command, "command", "", "exact proposed shell command; eval otherwise uses the last blocked action")
@@ -214,6 +214,24 @@ func readAction(o *options, in io.Reader) (command, cwd, tool string, event bool
 	data, err := io.ReadAll(io.LimitReader(in, (1<<20)+1))
 	if err != nil || len(data) > 1<<20 {
 		return "", cwd, tool, false, errors.New("Hook input exceeds 1 MiB or cannot be read")
+	}
+	if o.client == "cursor" {
+		// Cursor's beforeShellExecution payload puts the command and the
+		// working directory at the top level; there is no tool_input.
+		var event struct {
+			Command string `json:"command"`
+			Cwd     string `json:"cwd"`
+		}
+		if json.Unmarshal(data, &event) != nil {
+			return "", cwd, tool, false, errors.New("Hook requires a valid beforeShellExecution JSON event or --command")
+		}
+		if event.Cwd != "" {
+			cwd = event.Cwd
+		}
+		if event.Command == "" {
+			return "", cwd, tool, true, errors.New("beforeShellExecution event has no shell command")
+		}
+		return event.Command, cwd, tool, true, nil
 	}
 	var value struct {
 		Cwd   string                     `json:"cwd"`
