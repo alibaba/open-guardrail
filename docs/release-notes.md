@@ -18,6 +18,12 @@
 - The [native installer](native-install.md) and product website now default to
   the published `v0.1.0-beta.2` release.
 
+- The Hook plugin registers a Cursor `beforeShellExecution` adapter
+  (`guardrailctl-hook setup --agent cursor`, documented in
+  [Agent hooks](agent-hooks.md)). Its entry matches `git` commands only and
+  fails closed, so a crashed or timed-out checker blocks instead of allowing
+  the command.
+
 ## v0.1.0-beta.2 (2026-12-23)
 
 See the [v0.1.0-beta.2 release notes](releases/v0.1.0-beta.2.md) and
