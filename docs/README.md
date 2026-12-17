@@ -15,6 +15,7 @@ Start with [Getting started](getting-started.md) to run the first-batch check wi
 | Evaluate a Run | [CLI walkthrough](run-walkthrough.md), [Runs and submissions](runs.md), [resource bindings](../examples/resource-bindings/README.md) |
 | Integrate an application or Agent | [API](api.md), [OpenAPI contract](../api/openapi/openapi.yaml), [CLI](../cmd/guardrailctl/README.md), [built-in ScenarioPack registry](../packs/registry.json), [integration examples](../integrations/README.md) |
 | Try an Agent workflow | [Recovery Agent demo](../examples/agent-demo/README.md) |
+| Gate a coding agent's shell commands | [Agent hooks](agent-hooks.md) |
 
 ## Develop and contribute
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Hook plugin registers a Cursor `beforeShellExecution` adapter
+  (`guardrailctl-hook setup --agent cursor`, documented in
+  [Agent hooks](agent-hooks.md)). Its entry matches `git` commands only and
+  fails closed, so a crashed or timed-out checker blocks instead of allowing
+  the command.
+
 - The [Kubernetes scale-down example](../integrations/k8s_ops/README.md)
   checks a Deployment's identity, version and desired replica count against
   the approved change before handing it to an application-owned writer.
