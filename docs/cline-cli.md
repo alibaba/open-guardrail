@@ -3,7 +3,8 @@
 Use this opt-in integration for project command rules on macOS or Linux. It
 targets the Cline CLI file hook for `run_commands`. The VS Code extension uses
 a separate interface. The default `--agent all` still manages the two JSON
-clients, Claude Code and Codex. It does not create executable Cline scripts.
+clients, Claude Code and Codex. It does not create executable Cline scripts. Once opted in, Cline checks
+direct rules registered for either `cline` or `all`.
 
 ## Set up a project
 
@@ -44,8 +45,9 @@ The adapter reads the typed input, validates the whole batch, and checks each
 command in order from the hook working directory. It never executes the commands.
 A denial stops the entire tool call. The wrapper prints `{"cancel":false}` on
 success or a cancellation with an error message on failure. Diagnostic output
-goes to stderr. Malformed command payloads, conflicting command fields, duplicate JSON keys and events larger than 256 KiB are
-rejected. Ordinary unmatched commands require no service request.
+goes to stderr. Malformed command payloads, conflicting command fields,
+duplicate JSON keys and events larger than 256 KiB are rejected. Other tools
+can omit input. Ordinary unmatched commands require no service request.
 
 This adapter handles direct command rules. Installing a Cline hook does not
 add Cline to ScenarioPacks that specify other clients. Existing client filters

@@ -297,6 +297,15 @@ func TestPrepareCommandSQLite(t *testing.T) {
 }
 
 func TestClineChecksEveryCommandAgainstProjectRules(t *testing.T) {
+	for _, agent := range []string{"cline", "all"} {
+		t.Run(agent, func(t *testing.T) {
+			checkClineProjectRules(t, agent)
+		})
+	}
+}
+
+func checkClineProjectRules(t *testing.T, agent string) {
+	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	root := t.TempDir()
 	t.Setenv("PATH", root)
@@ -305,9 +314,10 @@ func TestClineChecksEveryCommandAgainstProjectRules(t *testing.T) {
 	}
 	server := testService(t)
 	var out, diagnostic bytes.Buffer
-	args := []string{"--agent", "cline", "--repo", root, "--server", server}
+	args := []string{"--agent", agent, "--repo", root, "--server", server}
 	add := []string{"add", "--command", "artifact promote", "--spec", "../../examples/policies/artifact-check.yaml"}
-	if code := hookcmd.Main(append(add, args...), nil, &out, &diagnostic); code != 0 || strings.Contains(diagnostic.String(), "Codex") {
+	code := hookcmd.Main(append(add, args...), nil, &out, &diagnostic)
+	if code != 0 || (agent == "cline" && strings.Contains(diagnostic.String(), "Codex")) {
 		t.Fatalf("add: code %d, %s", code, diagnostic.String())
 	}
 	for _, tc := range []struct {

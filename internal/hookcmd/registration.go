@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
+	"slices"
 	"strings"
 
 	"github.com/alibaba/open-guardrail/internal/domain/spec"
@@ -67,8 +67,9 @@ func readRegistry(path string) (commandRegistry, error) {
 	if reg.Version != 1 || reg.Rules == nil {
 		return reg, errors.New("invalid command registry")
 	}
+	validAgents := []string{"all", "claude-code", "codex", "cline"}
 	for _, r := range reg.Rules {
-		if !spec.ValidName(r.Name) || !pack.ValidPrefix(r.Prefix) || (r.Agent != "all" && r.Agent != "cline" && r.Agent != "codex" && r.Agent != "claude-code") {
+		if !spec.ValidName(r.Name) || !pack.ValidPrefix(r.Prefix) || !slices.Contains(validAgents, r.Agent) {
 			return reg, errors.New("invalid command registration")
 		}
 	}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	domainrun "github.com/alibaba/open-guardrail/internal/domain/run"
 )
 
 func clineEvent(input string) string {
@@ -27,6 +29,8 @@ func TestClineCommands(t *testing.T) {
 		{`"git status"`, []string{"git status"}},
 		{`{"command":"git status"}`, []string{"git status"}},
 		{`{"cmd":"git diff"}`, []string{"git diff"}},
+		{`{"commands":"git status"}`, []string{"git status"}},
+		{`{"commands":{"command":"git","args":["diff"]}}`, []string{"'git' 'diff'"}},
 		{`["echo one","echo two"]`, []string{"echo one", "echo two"}},
 		{`{"commands":["git status",{"command":"echo","args":["one two","don't"]}]}`,
 			[]string{"git status", `'echo' 'one two' 'don'"'"'t'`}},
@@ -35,6 +39,21 @@ func TestClineCommands(t *testing.T) {
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("input %s: got %v, %v", tc.input, got, err)
 		}
+	}
+}
+
+func TestClineSDKFileHookPayload(t *testing.T) {
+	// Captured with @cline/core 0.2.3 beforeTool, omitting session metadata.
+	// The compatibility view carries the same commands as a JSON string.
+	const payload = `{
+		"hookName":"tool_call",
+		"tool_call":{"id":"test","name":"run_commands","input":{"commands":["git status",{"command":"printf","args":["one two"]}]}},
+		"preToolUse":{"toolName":"run_commands","parameters":{"commands":"[\"git status\",{\"command\":\"printf\",\"args\":[\"one two\"]}]"}}
+	}`
+	got, err := clineCommands(strings.NewReader(payload))
+	want := []string{"git status", "'printf' 'one two'"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %v, %v", got, err)
 	}
 }
 
@@ -49,12 +68,14 @@ func TestClineCheckDoesNotContactServerForOrdinaryTools(t *testing.T) {
 	for _, event := range []string{
 		clineEvent(`{"commands":["git status","go test ./..."]}`),
 		`{"hookName":"tool_call","tool_call":{"name":"read_files","input":{}}}`,
+		`{"hookName":"tool_call","tool_call":{"name":"read_files"}}`,
+		`{"hookName":"tool_call","tool_call":{"name":"read_files","input":null}}`,
 	} {
 		var out, diagnostic bytes.Buffer
 		args := []string{"check", "--client", "cline", "--server", server.URL}
 		code := Main(args, strings.NewReader(event), &out, &diagnostic)
 		if code != 0 || out.Len() != 0 {
-			t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), diagnostic.String())
+			t.Errorf("%s: code %d, stdout %q, stderr %q", event, code, out.String(), diagnostic.String())
 		}
 	}
 	if requests.Load() != 0 {
@@ -68,6 +89,7 @@ func TestClineRejectsMalformedOrAmbiguousInput(t *testing.T) {
 	}
 	for _, event := range []string{
 		"{", "null", "{}", clineEvent("null"),
+		`{"hookName":"tool_call","tool_call":{"name":"run_commands"}}`,
 		clineEvent(`{"commands":[]}`),
 		clineEvent(`{"commands":["ls"," "]}`),
 		clineEvent(`{"command":"a","cmd":"b"}`),
@@ -77,9 +99,11 @@ func TestClineRejectsMalformedOrAmbiguousInput(t *testing.T) {
 		clineEvent(`{"cmd":"a\u0000b"}`),
 		clineEvent(`{"command":"ls","args":null}`),
 		clineEvent(`{"commands":[false]}`),
+		clineEvent(`{"commands":{}}`),
+		clineEvent(`{"command":"a","cmd":"b","args":[]}`),
 		strings.ReplaceAll(clineEvent(`"ls"`), "run_commands", "run_commands "),
 		strings.Replace(clineEvent(`"ls"`), "run_commands", "read_files", 1),
-		clineEvent(`"ls"`) + strings.Repeat(" ", 256<<10),
+		clineEvent(`"ls"`) + strings.Repeat(" ", domainrun.MaxChangeSetBytes),
 	} {
 		if _, err := clineCommands(strings.NewReader(event)); err == nil {
 			t.Errorf("accepted %.70q", event)

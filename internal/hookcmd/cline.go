@@ -105,8 +105,7 @@ func clineCommands(in io.Reader) ([]string, error) {
 	}
 	call, _ := event["tool_call"].(map[string]any)
 	name, _ := call["name"].(string)
-	input, present := call["input"]
-	if name == "" || strings.TrimSpace(name) != name || !present || input == nil {
+	if name == "" || strings.TrimSpace(name) != name {
 		return nil, errClineInput
 	}
 	if mirror, exists := event["preToolUse"]; exists {
@@ -115,14 +114,17 @@ func clineCommands(in io.Reader) ([]string, error) {
 			return nil, errClineInput
 		}
 	}
+	// Only run_commands requires command input. Other tools may omit it.
 	if name != "run_commands" {
 		return nil, nil
 	}
-	return clineBatch(input)
+	return clineBatch(call["input"])
 }
 
 // Validate the whole batch before passing any command to the checker.
 func clineBatch(input any) ([]string, error) {
+	// RunCommandsInputUnionSchema permits a single string or argv object
+	// under "commands" as well as a list.
 	if obj, ok := input.(map[string]any); ok {
 		if batch, exists := obj["commands"]; exists {
 			if len(obj) != 1 {
@@ -151,41 +153,41 @@ func clineBatch(input any) ([]string, error) {
 
 func clineCommand(entry any) (string, error) {
 	command, ok := entry.(string)
-	if !ok {
-		obj, isObject := entry.(map[string]any)
-		if !isObject {
-			return "", errClineInput
-		}
-		command = clineCommandObject(obj)
+	if obj, isObject := entry.(map[string]any); isObject {
+		command, ok = clineCommandObject(obj)
 	}
-	if strings.TrimSpace(command) == "" || strings.ContainsRune(command, 0) {
+	if !ok || strings.TrimSpace(command) == "" || strings.ContainsRune(command, 0) {
 		return "", errClineInput
 	}
 	return command, nil
 }
 
-func clineCommandObject(value map[string]any) string {
-	command, _ := value["command"].(string)
-	if len(value) == 1 {
-		if alias, ok := value["cmd"].(string); ok {
-			return alias
+func clineCommandObject(value map[string]any) (string, bool) {
+	command, hasCommand := value["command"].(string)
+	switch len(value) {
+	case 1:
+		if hasCommand {
+			return command, true
 		}
-		return command
-	}
-
-	// Cline passes structured arguments directly to the executable.
-	// Preserve those word boundaries in the shell syntax the checker reads.
-	args, ok := value["args"].([]any)
-	if !ok || len(value) != 2 || strings.TrimSpace(command) == "" {
-		return ""
-	}
-	words := []string{quote(command)}
-	for _, raw := range args {
-		arg, ok := raw.(string)
-		if !ok {
-			return ""
+		alias, ok := value["cmd"].(string)
+		return alias, ok
+	case 2:
+		// Cline passes structured arguments directly to the executable.
+		// Preserve the word boundaries in the shell syntax the checker reads.
+		args, ok := value["args"].([]any)
+		if !hasCommand || strings.TrimSpace(command) == "" || !ok {
+			return "", false
 		}
-		words = append(words, quote(arg))
+		words := []string{quote(command)}
+		for _, raw := range args {
+			arg, ok := raw.(string)
+			if !ok {
+				return "", false
+			}
+			words = append(words, quote(arg))
+		}
+		return strings.Join(words, " "), true
+	default:
+		return "", false
 	}
-	return strings.Join(words, " ")
 }
