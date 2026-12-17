@@ -92,7 +92,10 @@ func TestClineManagesOnlyItsOwnScript(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	checker := filepath.Join(bin, "guardrailctl-hook")
-	if err := os.WriteFile(checker, []byte("#!/bin/sh\n[ \"$1 $2 $3\" = 'check --client cline' ] && [ \"$DECISION\" = allow ]\n"), 0700); err != nil {
+	const stub = `#!/bin/sh
+[ "$1 $2 $3" = 'check --client cline' ] && [ "$DECISION" = allow ]
+`
+	if err := os.WriteFile(checker, []byte(stub), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, scope := range []string{"project", "user"} {
@@ -139,36 +142,47 @@ func TestClineManagesOnlyItsOwnScript(t *testing.T) {
 }
 
 func TestClinePreservesNewAndEditedScripts(t *testing.T) {
-	root, bin := t.TempDir(), t.TempDir()
+	bin := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err := os.WriteFile(filepath.Join(bin, "guardrailctl-hook"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".cline", "hooks", "PreToolUse.sh")
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	for _, edited := range []bool{false, true} {
-		if edited {
-			if err := os.Remove(path); err != nil {
+	for _, tc := range []struct {
+		name      string
+		installed bool
+	}{
+		{"pre-existing script", false},
+		{"edited after setup", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, ".cline", "hooks", "PreToolUse.sh")
+			if tc.installed {
+				if _, err := Setup(root, "project", "cline", false); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Setup(root, "project", "cline", false); err != nil {
+			const userScript = "# local"
+			if err := os.WriteFile(path, []byte(userScript), 0700); err != nil {
 				t.Fatal(err)
 			}
-		}
-		if err := os.WriteFile(path, []byte("# local"), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Setup(root, "project", "cline", false); err == nil {
-			t.Fatal("setup accepted a user file")
-		}
-		if err := Uninstall(root, "project", "cline", false); edited && err == nil {
-			t.Fatal("uninstall accepted a user edit")
-		}
-		if data, err := os.ReadFile(path); err != nil || string(data) != "# local" {
-			t.Fatal("user script changed")
-		}
+			if _, err := Setup(root, "project", "cline", false); err == nil {
+				t.Fatal("setup accepted a user file")
+			}
+			// An unmanaged file is a no-op. An edited installation needs explicit review.
+			err := Uninstall(root, "project", "cline", false)
+			if tc.installed && err == nil {
+				t.Fatal("uninstall accepted a user edit")
+			}
+			if !tc.installed && err != nil {
+				t.Fatalf("uninstall should ignore an unmanaged file: %v", err)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != userScript {
+				t.Fatal("user script changed")
+			}
+		})
 	}
 }

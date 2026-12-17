@@ -39,9 +39,9 @@ func verifyClineFile(path string, record SetupRecord) error {
 // unrelated script or remove a user's edits. A nil script means uninstall.
 func manageClineFile(home string, record SetupRecord, script []byte, dryRun bool) error {
 	state := setupRecordPath(home, record.Config)
+	uninstall := script == nil
 	apply := func() error {
 		var previous SetupRecord
-		uninstall := script == nil
 		stateErr := localdaemon.ReadJSON(state, &previous)
 		if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
 			return stateErr
@@ -54,18 +54,21 @@ func manageClineFile(home string, record SetupRecord, script []byte, dryRun bool
 		if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
 			return fileErr
 		}
+		fileExists := fileErr == nil
 		if dryRun {
 			return nil
 		}
-		if uninstall && fileErr == nil {
-			if err := os.Remove(record.Config); err != nil {
-				return err
-			}
-		}
 		if uninstall {
+			// If the script is already gone, only the registration needs cleanup.
+			if fileExists {
+				if err := os.Remove(record.Config); err != nil {
+					return err
+				}
+			}
 			return os.Remove(state)
 		}
-		if fileErr == nil && previous == record {
+
+		if fileExists && previous == record {
 			return nil
 		}
 		if err := localdaemon.WriteFile(record.Config, script, 0700); err != nil {
