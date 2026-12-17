@@ -1,0 +1,188 @@
+package hookcmd
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"strings"
+
+	domainrun "github.com/alibaba/open-guardrail/internal/domain/run"
+	"github.com/alibaba/open-guardrail/internal/localdaemon"
+)
+
+// Cline CLI consumes a JSON decision on stdout. A failing process alone does
+// not cancel a tool call. Keep the checker's diagnostics on stderr and let
+// every failure (including a missing checker) take the cancellation path.
+func clineScript(command string) []byte {
+	return []byte(`#!/bin/sh
+if ( ` + command + ` ) >/dev/null; then
+    printf '%s\n' '{"cancel":false}'
+else
+    printf '%s\n' '{"cancel":true,"errorMessage":"OpenGuardrail blocked this tool call. Check the hook diagnostics."}'
+fi
+`)
+}
+
+func verifyClineFile(path string, record SetupRecord) error {
+	data, err := localdaemon.ReadRegular(path, 1<<20)
+	if err != nil {
+		return err
+	}
+	if record.Client != "cline" || record.Config != path || record.ConfigDigest != localdaemon.Digest(data) {
+		return errors.New("Cline PreToolUse.sh is not the installed hook; preserve it and review before retrying")
+	}
+	return nil
+}
+
+// A Cline file hook is a whole script, not a JSON entry. Never overwrite an
+// unrelated script or remove a user's edits. A nil script means uninstall.
+func manageClineFile(home string, record SetupRecord, script []byte, dryRun bool) error {
+	state := setupRecordPath(home, record.Config)
+	apply := func() error {
+		var previous SetupRecord
+		uninstall := script == nil
+		stateErr := localdaemon.ReadJSON(state, &previous)
+		if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
+			return stateErr
+		}
+		if uninstall && errors.Is(stateErr, os.ErrNotExist) {
+			return nil // No record of an installation we own.
+		}
+
+		fileErr := verifyClineFile(record.Config, previous)
+		if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
+			return fileErr
+		}
+		if dryRun {
+			return nil
+		}
+		if uninstall && fileErr == nil {
+			if err := os.Remove(record.Config); err != nil {
+				return err
+			}
+		}
+		if uninstall {
+			return os.Remove(state)
+		}
+		if fileErr == nil && previous == record {
+			return nil
+		}
+		if err := localdaemon.WriteFile(record.Config, script, 0700); err != nil {
+			return err
+		}
+		return localdaemon.WriteJSON(state, record)
+	}
+	if dryRun {
+		return apply()
+	}
+	return localdaemon.WithLock(state+".lock", apply)
+}
+
+var errClineInput = errors.New("invalid or ambiguous Cline CLI tool_call")
+
+// Cline CLI's typed tool_call.input is authoritative. preToolUse is a
+// compatibility view with stringified parameters. No shell is run here.
+func clineCommands(in io.Reader) ([]string, error) {
+	if in == nil {
+		return nil, errClineInput
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, domainrun.MaxChangeSetBytes+1))
+	if err != nil {
+		return nil, errClineInput
+	}
+	// Reuse the bounded object decoder to reject duplicate keys at any depth.
+	canonical, _, err := domainrun.Canonicalize(raw)
+	if err != nil {
+		return nil, errClineInput
+	}
+	var event map[string]any
+	if json.Unmarshal(canonical, &event) != nil || event["hookName"] != "tool_call" {
+		return nil, errClineInput
+	}
+	call, _ := event["tool_call"].(map[string]any)
+	name, _ := call["name"].(string)
+	input, present := call["input"]
+	if name == "" || strings.TrimSpace(name) != name || !present || input == nil {
+		return nil, errClineInput
+	}
+	if mirror, exists := event["preToolUse"]; exists {
+		value, ok := mirror.(map[string]any)
+		if !ok || value["toolName"] != name {
+			return nil, errClineInput
+		}
+	}
+	if name != "run_commands" {
+		return nil, nil
+	}
+	return clineBatch(input)
+}
+
+// Validate the whole batch before passing any command to the checker.
+func clineBatch(input any) ([]string, error) {
+	if obj, ok := input.(map[string]any); ok {
+		if batch, exists := obj["commands"]; exists {
+			if len(obj) != 1 {
+				return nil, errClineInput
+			}
+			input = batch
+		}
+	}
+	entries, ok := input.([]any)
+	if !ok {
+		entries = []any{input}
+	}
+	if len(entries) == 0 {
+		return nil, errClineInput
+	}
+	commands := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		command, err := clineCommand(entry)
+		if err != nil {
+			return nil, err
+		}
+		commands = append(commands, command)
+	}
+	return commands, nil
+}
+
+func clineCommand(entry any) (string, error) {
+	command, ok := entry.(string)
+	if !ok {
+		obj, isObject := entry.(map[string]any)
+		if !isObject {
+			return "", errClineInput
+		}
+		command = clineCommandObject(obj)
+	}
+	if strings.TrimSpace(command) == "" || strings.ContainsRune(command, 0) {
+		return "", errClineInput
+	}
+	return command, nil
+}
+
+func clineCommandObject(value map[string]any) string {
+	command, _ := value["command"].(string)
+	if len(value) == 1 {
+		if alias, ok := value["cmd"].(string); ok {
+			return alias
+		}
+		return command
+	}
+
+	// Cline passes structured arguments directly to the executable.
+	// Preserve those word boundaries in the shell syntax the checker reads.
+	args, ok := value["args"].([]any)
+	if !ok || len(value) != 2 || strings.TrimSpace(command) == "" {
+		return ""
+	}
+	words := []string{quote(command)}
+	for _, raw := range args {
+		arg, ok := raw.(string)
+		if !ok {
+			return ""
+		}
+		words = append(words, quote(arg))
+	}
+	return strings.Join(words, " ")
+}

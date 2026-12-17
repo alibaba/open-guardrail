@@ -68,7 +68,7 @@ func readRegistry(path string) (commandRegistry, error) {
 		return reg, errors.New("invalid command registry")
 	}
 	for _, r := range reg.Rules {
-		if !spec.ValidName(r.Name) || !pack.ValidPrefix(r.Prefix) || (r.Agent != "all" && r.Agent != "codex" && r.Agent != "claude-code") {
+		if !spec.ValidName(r.Name) || !pack.ValidPrefix(r.Prefix) || (r.Agent != "all" && r.Agent != "cline" && r.Agent != "codex" && r.Agent != "claude-code") {
 			return reg, errors.New("invalid command registration")
 		}
 	}
@@ -198,7 +198,7 @@ func addCommandRules(root *cobra.Command, o *options, emit func(any) error) {
 		if err != nil {
 			return err
 		}
-		if o.agent != "claude-code" {
+		if o.agent == "codex" || o.agent == "all" {
 			fmt.Fprintln(cmd.ErrOrStderr(), "Codex: review and trust the current Hook in /hooks.")
 		}
 		return emit(map[string]any{"rule": rule, "hostState": "pending_host_verification", "mode": "admission"})
