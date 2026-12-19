@@ -15,7 +15,7 @@
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
 
-[为什么需要](#为什么需要-openguardrail) · [架构与场景包](#架构与场景包) · [快速上手](#快速上手) · [通道与集成](#通道与集成) · [文档](../README.md)
+[1 分钟演示](#1-分钟看懂-openguardrail以模拟发布门禁为例) · [架构与场景包](#架构与场景包) · [快速上手](#快速上手) · [通道与集成](#通道与集成) · [工作原理](#工作原理) · [文档](../README.md)
 
 </div>
 
@@ -34,7 +34,13 @@
 *主 Agent 提议；独立评估器查证；门禁做最终裁决。*
 *当前状态：`v1alpha1` 预览版，详见[边界与当前状态](#边界与当前状态)。*
 
-[![Agent 提交检查结果和证据，OpenGuardrail 记录决策，执行工具在操作前核验。](../images/readme-hero.zh-CN.png)](../images/readme-hero.zh-CN.svg)
+### 1 分钟看懂 OpenGuardrail（以模拟发布门禁为例）
+
+这段 1 分钟演示基于模拟订单数据，展示 OpenGuardrail 的核心工作机制：证据不完整时禁止推进第二批；发布流程不变即可用自然语言升级规则（`v1 → v2`）；即使监控与告警全绿，业务一致性检查也能拦下“已扣款但状态仍为 `pending`”的潜在风险（`BLOCKED / DENY`），并在 Web Console 留存完整依据。
+
+https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b
+
+[观看 1 分钟演示视频](https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b) · [离线动图预览](../media/first-batch-run.gif) · [本地试跑该演示](../../examples/agent-demo/README.md) · [无需模型体验文件清理](../../examples/cleanup-demo/README.md)
 
 ---
 
@@ -46,8 +52,8 @@ OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与*
 
 - **拦与审分工清晰**：通道规则（Hook / MCP Proxy）只决定**拦什么**，命中后交由对应的 `GuardrailSpec` 定义**必须提交哪些证据才放行**。
 - **声明式优先**：场景包仅包含 `pack.yaml` 与 `spec.yaml`，项目内自然语言规则写在 `.guardrail/specs/<pack>.yaml`，零可执行代码。
-- **进程外评估器**：Go 核心保持轻量且不绑定任何模型，由各场景使用独立只读评估器（如 `ocr`、独立 Agent CLI 或自定义验证器）。
-- **多包组合与直接规则**：同一通道启用多个场景包时采用严格 `AND`（一票否决）语义；也支持不依赖 Git、场景包或 `ocr`，直接用 `guardrailctl hook add` 注册通用项目命令护栏，或用 `guardrailctl mcp --tool ... --spec ...` 保护单个 MCP 工具。
+- **进程外评估器**：Go 核心保持轻量且不绑定任何模型，各场景可插拔独立只读评估器（如 CI 任务、独立评审 CLI 或自定义验证脚本）。
+- **多包组合与直接规则**：同一通道启用多个场景包时采用严格 `AND`（一票否决）语义；也可以只用一份本地 `GuardrailSpec` YAML，直接通过 `guardrailctl hook add` 保护任意项目命令，或用 `guardrailctl mcp --tool ... --spec ...` 保护单个 MCP 工具。
 
 详见[本地 ScenarioPack 指南](scenario-packs.zh-CN.md)。
 
@@ -57,9 +63,13 @@ OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与*
 
 ### 1. 安装或构建
 
-从 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 下载包含 `open-guardrail`、`guardrailctl`、`guardrailctl-hook`、`guardrailctl-pack`、`guardrailctl-mcp` 以及内置 `registry` 的原生归档，解压后可通过 `guardrailctl --client-version` 离线核对插件版本一致性（详见[下载安装](native-install.zh-CN.md)；旧版本如 `v0.1.0-alpha.1` 不包含完整插件）。
+在 macOS 或 Linux（arm64 / amd64）上，可通过一行命令安装最新发布的原生版本：
 
-也可以直接用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
+```sh
+curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
+```
+
+校验方式、`PATH` 配置以及 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 手动归档下载详见[下载安装](native-install.zh-CN.md)（安装后可用 `guardrailctl --client-version` 离线核对插件版本一致性）。当前已发布的 `v0.1.0-alpha.1` 尚不含完整 `hook`/`pack`/`mcp` 插件集，在新版本发布前请先用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
 
 ```sh
 git clone https://github.com/alibaba/open-guardrail.git
@@ -67,49 +77,36 @@ cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
 ```
 
-### 2. 在项目中启用第一条护栏
+### 2. 保护你的第一条高危操作（无需模型或外部评估器）
 
-**方式 A — 安装内置场景包（`ocr-push-gate`，需安装 [open-code-review（`ocr`）](https://github.com/alibaba/open-code-review) 1.14.8+）：**
-
-```sh
-cd /path/to/your-repo
-guardrailctl pack install ocr-push-gate --agent all --scope project
-guardrailctl hook doctor --agent all --scope project
-```
-
-命令会自动拉起本地 SQLite 服务、无损写入 **Claude Code**（`.claude/settings.json`）与 **Codex CLI**（`.codex/hooks.json`）的 `PreToolUse` Hook，并生成 `.guardrail/specs/ocr-push-gate.yaml`。
-*（Codex CLI 首次生效前，请在 Codex 中执行一次 `/hooks` 确认信任该 Hook。）*
-
-**方式 B — 直接注册通用命令护栏（不要求 Git、场景包或 `ocr`）：**
+使用一份自然语言 [GuardrailSpec](../../examples/policies/artifact-check.yaml) 直接注册通用命令护栏：
 
 ```sh
 guardrailctl hook add --command 'artifact promote' --spec ./examples/policies/artifact-check.yaml
 guardrailctl hook check --command 'artifact promote --env staging'
 ```
 
-### 3. 用自然语言定制规则
+未提交合规证据时，门禁返回 `BLOCKED / DENY` 并附带冻结后的检查要求与一次性 Run 凭据。普通命令零 HTTP 开销直通；修改 Spec 会自动使旧票失效，历史 Run 仍完整保留当时生效的规则。
 
-以 `ocr-push-gate` 为例，直接编辑 `.guardrail/specs/ocr-push-gate.yaml` 中的 `spec.instructions`（保留其余字段与 checks）：
+如果想零模型体验一次完整闭环（冻结 Run → 提交证据 → `ALLOW`），可运行[无模型文件清理示例](../../examples/cleanup-demo/README.md)或参考[手动完成一次评估](run-walkthrough.zh-CN.md)。
 
-```yaml
-spec:
-  instructions: |-
-    禁止为了跑通检查而删除、注释或放松已有测试断言。
-    禁止在写库、支付或鉴权路径上静默吞掉错误。
-    禁止夹带与本次任务无关的重构或调试代码。
-```
+### 3. 按场景接入通道与评估器
 
-修改后执行 `guardrailctl hook eval` 同步并冻结项目 Spec；规则变更会使旧票失效，历史 Run 保留当时生效的完整规则正文。普通命令零 HTTP 开销直通，随时可通过 `guardrailctl hook uninstall --agent all` 无损卸载。
+- **包裹 MCP Server（`guardrailctl mcp`）** — 为 Cursor / Claude Code / Cline 中的高危 stdio MCP 工具加上参数绑定 `ALLOW` 门禁：
+  ```sh
+  guardrailctl mcp --tool promote_artifact --spec ./examples/policies/artifact-check.yaml \
+    -- /absolute/path/to/artifact-mcp
+  ```
+  多工具策略与远端服务配置见 [MCP 代理指南](../../integrations/mcp-proxy/README.md)。
 
----
+- **安装内置场景包（`guardrailctl pack`）** — 面向 Coding Agent（Claude Code 与 Codex CLI；以及可选的 [Cline CLI](../cline-cli.md)）一键启用可复用场景包。例如，`ocr-push-gate` 以 [open-code-review（`ocr`）](https://github.com/alibaba/open-code-review) 作为独立只读评估器，在 `git push` 前执行语义审查：
+  ```sh
+  guardrailctl pack install ocr-push-gate --agent all --scope project
+  guardrailctl hook doctor --agent all --scope project
+  ```
+  定制 `spec.instructions`、用 `guardrailctl hook eval` 评估推送、卸载钩子（`guardrailctl hook uninstall --agent all`）或接入任意自定义评估器，详见[本地 ScenarioPack 指南](scenario-packs.zh-CN.md)。
 
-## 看看实际效果
-
-OpenGuardrail 可用于生产首批发布复核。以下演示使用模拟订单数据，展示即使监控与告警正常，如何通过业务一致性检查发现潜在风险。
-
-https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b
-
-[本地试跑首批发布示例](../../examples/agent-demo/README.md) · [离线动图预览](../media/first-batch-run.gif) · [无需模型体验文件清理](../../examples/cleanup-demo/README.md)
+- **接入 Agent 插件、CI/CD 与生产发布门禁** — 加载 [pi 与 DeepSeek Harness（DSH）原生插件](../../integrations/agent-plugins/README.zh-CN.md)，或在 [GitHub Actions](../../integrations/github-actions/README.md)、[Jenkins](../../integrations/jenkins/README.md)、[Argo Rollouts](../../integrations/argo/README.md)、[Kubernetes 实态操作](../../integrations/k8s_ops/README.md) 与[生产首批发布复核示例](../../examples/agent-demo/README.md)中核验绑定提交与环境的 `ALLOW` 决策。
 
 ---
 
@@ -117,17 +114,18 @@ https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b
 
 同一套场景无关的策略、证据与裁决契约，可同时支撑本地 Coding Agent、MCP 工具与生产交付流水线：
 
-| 我想做什么 | 接入指南 |
-| --- | --- |
-| **Coding Agent Hook（`guardrailctl hook`）** — 面向 Claude Code / Codex CLI 的 `PreToolUse` 门禁，支持场景包与直接项目命令护栏 | [本地场景包](scenario-packs.zh-CN.md) |
-| 按实际参数检查 stdio 工具调用 | [MCP 代理](../../integrations/mcp-proxy/README.md) |
-| 查看内置场景包 | [场景包清单](../../packs/registry.json)与[场景包指南](../../packs/README.md) |
-| 在独立的部署任务中复核发布决策 | [GitHub Actions](../../integrations/github-actions/README.md) |
-| **生产首批发布复核** — 结合监控指标、错误日志、代码 Diff 与模拟订单状态，判断是否继续下一批发布（[30 秒动图](../media/first-batch-run.gif) · [MP4](../media/first-batch-run.mp4)） | [Agent 示例](../../examples/agent-demo/README.md) |
-| **Jenkins / Argo Rollouts** — 用模拟数据体验交付流水线门禁 | [Jenkins](../../integrations/jenkins/README.md) · [Argo Rollouts](../../integrations/argo/README.md) |
-| **接入自有应用** — 通过标准接口或 CLI 集成 | [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
+| 通道 / 集成 | 保护对象 | 接入指南 |
+| --- | --- | --- |
+| **CLI Hook（`guardrailctl hook`）** | 面向 Claude Code / Codex CLI 的 `PreToolUse` 门禁（直接项目命令护栏或场景包），以及可选的 Cline CLI 命令钩子 | [本地场景包](scenario-packs.zh-CN.md) · [Cline CLI](../cline-cli.md) |
+| **Agent 插件（`pi` / `DSH`）** | 面向 `pi`（`pi.mjs`）与 DeepSeek Harness / DSH（`dsh.mjs`）的宿主原生插件，自动将真实工具观测附作证据 | [Agent 插件](../../integrations/agent-plugins/README.zh-CN.md) · [插件试用指南](../plugin-trial.zh-CN.md) |
+| **MCP 代理（`guardrailctl mcp`）** | 包裹 stdio MCP Server（Cursor / Claude Code / Cline）；只读直通，受控调用需参数绑定 `ALLOW`，支持单工具懒解析本地 Spec | [MCP 代理](../../integrations/mcp-proxy/README.md) |
+| **生产首批发布复核** | 结合监控指标、错误日志、代码 Diff 与模拟订单状态，判断是否继续下一批发布 | [Agent 示例](../../examples/agent-demo/README.md) |
+| **Kubernetes 实态操作** | 在执行 Deployment 缩容前结合集群实时状态核验是否放行 | [Kubernetes 实态门禁](../../integrations/k8s_ops/README.md) |
+| **GitHub Actions** | 在独立部署任务中核验绑定提交与环境的未过期 `ALLOW` | [GitHub Actions](../../integrations/github-actions/README.md) |
+| **Jenkins / Argo Rollouts** | 用模拟数据体验交付流水线门禁 | [Jenkins](../../integrations/jenkins/README.md) · [Argo Rollouts](../../integrations/argo/README.md) |
+| **接入自有应用** | 通过标准接口或 CLI 集成 | [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
 
-**MCP 代理（`guardrailctl mcp`）** — 包裹 stdio MCP Server（Cursor / Claude Code / Cline）；只读直通，受控调用需参数绑定 `ALLOW`，支持单工具懒解析本地 Spec。
+在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看单分支推送评审和制品晋级的内置场景示例。
 
 各集成的适用范围和准备工作见[集成指南](integrations.zh-CN.md)。
 
@@ -139,6 +137,8 @@ https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b
 2. **冻结 Run**：服务端固化本次选用的不可变策略版本与精确操作上下文（`changeSet`）。
 3. **进程外独立评估**：由外部只读评估器或 CI 任务查证目标，并用该 Run 专属凭据提交结构化证据；所有检查项均通过才会得到 `ALLOW`。
 4. **执行前复核与审计**：执行工具读取权威 Run（`PASS → ALLOW`；`BLOCKED` / `UNKNOWN → DENY`），核对操作目标与有效期，完整记录留存于内嵌控制台（`open-guardrail serve` → `http://127.0.0.1:8080`）。
+
+[![Agent 提交检查结果和证据，OpenGuardrail 记录决策，执行工具在操作前核验。](../images/readme-hero.zh-CN.png)](../images/readme-hero.zh-CN.svg)
 
 [手动完成一次评估](run-walkthrough.zh-CN.md) · [核心概念](concepts.zh-CN.md)
 
