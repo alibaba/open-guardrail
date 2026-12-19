@@ -6,7 +6,7 @@ is tracked in the [development roadmap](development-roadmap.md).
 
 For the caller-facing model and reading paths, see [core concepts](concepts.md)
 and the [documentation index](README.md). The
-[README diagram](../README.md#target-architecture) includes planned components;
+[README diagram](../README.md#architecture--scenario-packs) shows how Scenario Packs, channel plugins and the core fit together;
 the [getting-started diagram](getting-started.md#evaluation-flow) shows the
 implemented evaluation loop.
 

@@ -1,6 +1,6 @@
 # 开发路线图
 
-已交付的能力见[当前能力与限制](README.zh-CN.md#当前能力与限制)和[参考集成](integrations.zh-CN.md)，其中包括 [GitHub Actions 发布门禁](../../integrations/github-actions/README.md)。[基线 ADR](../adr/0001-product-baseline.md) 记录了最初的设计背景。
+已交付的能力见[边界与当前状态](README.zh-CN.md#边界与当前状态)和[参考集成](integrations.zh-CN.md)，其中包括 [GitHub Actions 发布门禁](../../integrations/github-actions/README.md)。[基线 ADR](../adr/0001-product-baseline.md) 记录了最初的设计背景。
 
 ## 尚待完成的产品工作
 

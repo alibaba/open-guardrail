@@ -2,7 +2,7 @@
 
 本文描述当前已经存在的代码。目标产品决策记录在 [ADR 0001](../adr/0001-product-baseline.md)，实现顺序见[仓库中的中文开发路线图](development-roadmap.zh-CN.md)（贡献者文档）。
 
-面向调用方的模型和阅读路径见[核心概念](../concepts.md)及[文档目录](../README.md)。[README 架构图](../../README.md#target-architecture)包含规划中的组件；[快速开始流程图](../getting-started.md#evaluation-flow)展示已经实现的评估闭环。
+面向调用方的模型和阅读路径见[核心概念](concepts.zh-CN.md)及[文档目录](../README.md)。[README 架构图](README.zh-CN.md#架构与场景包)展示场景包、通道插件和核心之间的关系。[快速开始流程图](../getting-started.md#evaluation-flow)展示已经实现的评估闭环。
 
 核心评估模型不依赖特定场景。调用方提供 Scene、策略和 JSON 评估上下文，评估器提交检查和证据，调用方使用记录下来的决策。生产交付与恢复是首批参考集成场景。
 
