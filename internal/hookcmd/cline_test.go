@@ -210,3 +210,68 @@ func TestClinePreservesNewAndEditedScripts(t *testing.T) {
 		})
 	}
 }
+
+func TestClineManagedCancellationReasons(t *testing.T) {
+	root := commandFixture(t, 1)
+	for _, tc := range []struct {
+		name, input, hint string
+		code              int
+	}{
+		{"invalid event", clineEvent("null"), "invalid-event", 2},
+		{"denied command", clineEvent(`{"commands":["artifact list","artifact promote"]}`), "not-authorized", 2},
+		{"unmatched", clineEvent(`{"commands":["git status"]}`), "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"check", "--client", "cline", "--repo", root}
+			var out, diag bytes.Buffer
+			if code := Main(args, strings.NewReader(tc.input), &out, &diag); code != tc.code || out.Len() != 0 {
+				t.Fatalf("direct check: exit %d, stdout %q", code, out.String())
+			}
+
+			out.Reset()
+			diag.Reset()
+			args = append(args, "--managed-config", "local-only")
+			code := Main(args, strings.NewReader(tc.input), &out, &diag)
+			if code != tc.code || out.String() != tc.hint || (tc.code != 0 && diag.Len() == 0) {
+				t.Fatalf("managed check: exit %d, stdout %q, stderr %q", code, out.String(), diag.String())
+			}
+		})
+	}
+}
+
+func TestClineWrapperMessages(t *testing.T) {
+	// Stand in for a checker. Only its exit status determines cancellation.
+	script := clineScript(`printf '%s' "$HINT"; printf '%s' 'local-only diagnostic' >&2; exit "$STATUS"`)
+	for _, tc := range []struct {
+		name, hint, want string
+		code             int
+	}{
+		{"success", "invalid-event", "", 0},
+		{"invalid input", "invalid-event", "could not validate", 2},
+		{"denied command", "not-authorized", "could not authorize", 2},
+		{"older checker", "", "hook diagnostics", 2},
+		{"unexpected output", "invalid-event\nlocal-only", "hook diagnostics", 2},
+		{"missing checker", "", "hook diagnostics", 127},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("/bin/sh", "-c", string(script))
+			cmd.Env = []string{"HINT=" + tc.hint, fmt.Sprintf("STATUS=%d", tc.code)}
+			var diag bytes.Buffer
+			cmd.Stderr = &diag
+			raw, err := cmd.Output()
+			var reply struct {
+				Cancel       *bool
+				ErrorMessage string
+			}
+			if err != nil || json.Unmarshal(raw, &reply) != nil || reply.Cancel == nil || *reply.Cancel != (tc.code != 0) {
+				t.Fatalf("reply %q, error %v", raw, err)
+			}
+			if !strings.Contains(reply.ErrorMessage, tc.want) || (tc.code == 0 && reply.ErrorMessage != "") {
+				t.Fatalf("unexpected message: %q", reply.ErrorMessage)
+			}
+			if bytes.Contains(raw, []byte("local-only")) || diag.String() != "local-only diagnostic" {
+				t.Fatalf("misdirected diagnostic: stdout %q, stderr %q", raw, diag.String())
+			}
+		})
+	}
+}

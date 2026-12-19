@@ -14,14 +14,35 @@ import (
 // Cline CLI consumes a JSON decision on stdout. A failing process alone does
 // not cancel a tool call. Keep the checker's diagnostics on stderr and let
 // every failure (including a missing checker) take the cancellation path.
+// Only fixed, JSON-safe messages may be included in the reply.
 func clineScript(command string) []byte {
 	return []byte(`#!/bin/sh
-if ( ` + command + ` ) >/dev/null; then
+if og_reason=$( ` + command + ` ); then
     printf '%s\n' '{"cancel":false}'
 else
-    printf '%s\n' '{"cancel":true,"errorMessage":"OpenGuardrail blocked this tool call. Check the hook diagnostics."}'
+    case "$og_reason" in
+        invalid-event) message='OpenGuardrail could not validate the Cline tool request. Check its format and size.' ;;
+        not-authorized) message='OpenGuardrail could not authorize a command in this batch. Review the command rule and required evidence.' ;;
+        *) message='OpenGuardrail blocked this tool call. Check the hook diagnostics.' ;;
+    esac
+    printf '{"cancel":true,"errorMessage":"%s"}\n' "$message"
 fi
 `)
+}
+
+// The installed wrapper passes --managed-config with a Cline stdin event.
+// Leave stdout empty for direct checks and keep the original diagnostic.
+func reportClineFailure(o *options, out io.Writer, err error) error {
+	if o.managedConfig == "" || out == nil {
+		return err
+	}
+	switch {
+	case errors.Is(err, errClineInput):
+		_, _ = io.WriteString(out, "invalid-event")
+	case errors.Is(err, errGateDenied):
+		_, _ = io.WriteString(out, "not-authorized")
+	}
+	return err
 }
 
 func verifyClineFile(path string, record SetupRecord) error {

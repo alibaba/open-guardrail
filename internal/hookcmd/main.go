@@ -85,12 +85,12 @@ func NewCommand(in io.Reader, out, diagnostic io.Writer) *cobra.Command {
 		if o.client == "cline" && o.command == "" {
 			commands, err := clineCommands(in)
 			if err != nil {
-				return err
+				return reportClineFailure(o, out, err)
 			}
 			cwd := cmp.Or(o.cwd, o.repo)
 			for _, command := range commands {
 				if err := checkEvent(cmd.Context(), o, command, cwd, "Bash", true); err != nil {
-					return err
+					return reportClineFailure(o, out, err)
 				}
 			}
 			return nil
