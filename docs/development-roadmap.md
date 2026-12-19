@@ -1,6 +1,6 @@
 # Development roadmap
 
-See [current capabilities and limits](../README.md#current-capabilities-and-limits)
+See [boundaries and current status](../README.md#boundaries--current-status)
 and [reference integrations](../integrations/README.md) for what ships today,
 including the [GitHub Actions release gate](../integrations/github-actions/README.md).
 The [baseline ADR](adr/0001-product-baseline.md) records the original design.

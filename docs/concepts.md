@@ -52,10 +52,8 @@ Applying a decision belongs to the calling system. The preview's delivery demos
 wait for a current authoritative decision and verify persisted evidence before
 continuing. They are synthetic integration examples.
 
-Execution Claims, ActionResults, evaluator attestation and replaceable
-identity/provider APIs are planned. The [target architecture](../README.md#target-architecture)
-includes that future scope; the [getting-started flow](getting-started.md#evaluation-flow)
-shows the implemented evaluation loop. See the [roadmap](development-roadmap.md)
-for remaining work.
+The [getting-started flow](getting-started.md#evaluation-flow) shows the implemented
+evaluation loop. Execution Claims, ActionResults, evaluator attestation and
+replaceable identity/provider APIs are [planned work](development-roadmap.md#remaining-product-work).
 
 Return to the [documentation index](README.md).
