@@ -114,14 +114,13 @@ inputs are retained until shutdown for inspection. See [Run recovery](../../docs
 ## Verify changes
 
 ```sh
-python3 -m unittest discover -s examples/cleanup-demo -p 'test_*.py'
+python3 -m unittest examples/cleanup-demo/test_demo.py
 make build
-CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest discover \
-  -s examples/cleanup-demo -p 'test_*.py' -v
+CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest -v examples/cleanup-demo/test_live.py
 ```
 
 The first command checks execution rejection paths using disposable files. The
-second test invocation also starts a real service and verifies persisted Runs,
+second test invocation starts a real service and verifies persisted Runs,
 actual file effects, policy changes and the local HTTP boundary. Browser checks
 should cover the default task, denial without revision, a changed batch limit,
 Run inspection, reset and a narrow viewport.
