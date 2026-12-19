@@ -60,11 +60,13 @@ test-pages:
 	$(NPM) --prefix pages run check
 	SITE_BASE_PATH=/open-guardrail/ SITE_ORIGIN=https://alibaba.github.io $(NPM) --prefix pages run build
 
+# CI runs test_live.py separately with the binaries built by test-agent-plugins.
+CLEANUP_OFFLINE_TESTS := $(filter-out examples/cleanup-demo/test_live.py,$(wildcard examples/cleanup-demo/test_*.py))
 test-python:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s integrations -t . -p 'test_*.py'
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s integrations/github-actions -p 'test_*.py'
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s examples/agent-demo -p 'test_*.py'
-	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s examples/cleanup-demo -p 'test_*.py'
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest $(or $(CLEANUP_OFFLINE_TESTS),$(error No offline Cleanup Demo tests found))
 	$(MAKE) test-agent-plugins
 	$(PYTHON) -B integrations/business_actions/smoke.py
 	$(PYTHON) -B integrations/github-actions/demo.py

@@ -32,8 +32,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: make test
-      - run: make build
-      - run: CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest discover -s examples/cleanup-demo -p 'test_*.py' -v
+      # test-python builds bin/ via test-agent-plugins in this job.
+      - run: CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest -v examples/cleanup-demo/test_live.py
       - run: make smoke
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
   fuzz:
@@ -65,8 +65,7 @@ jobs:
         with:
           python-version: '3.9'
       - run: make test-python
-      - run: make build
-      - run: CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest discover -s examples/cleanup-demo -p 'test_*.py' -v
+      - run: CLEANUP_DEMO_BINARIES="$PWD/bin" python3 -m unittest -v examples/cleanup-demo/test_live.py
       - run: make smoke
   package:
     strategy:
