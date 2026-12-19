@@ -12,6 +12,18 @@ test('both locales cover the same content and complete plugin prerequisites',()=
     assert.equal(t.quickTabs.length,4);
   }
 });
+test('native download hints keep the MCP plugin paired with its CLI',()=>{
+  for (const {quickHints} of Object.values(copy)) {
+    const hint = quickHints[1];
+    assert.doesNotMatch(hint, /guardrailctl-mcp@main/);
+    for (const prerequisite of ['Git', 'main', 'Make', 'go.mod']) {
+      assert.ok(hint.includes(prerequisite), prerequisite);
+    }
+    for (const command of ['make build', 'export PATH="$PWD/bin:$PATH"', 'guardrailctl --client-version', 'guardrailctl mcp --client-version']) {
+      assert.ok(hint.includes(command), command);
+    }
+  }
+});
 test('release downloads cover all supported platforms and one matching plugin bundle',()=>{
   assert.equal(new Set(release.assets.map(a=>a.name)).size,6);
   const version=release.tag.replace(/^v/,'');
