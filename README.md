@@ -69,7 +69,7 @@ On macOS or Linux (arm64 or amd64), install the latest published native release 
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 ```
 
-See [Native installation](docs/native-install.md) for checksum verification, `PATH` setup, and manual archives from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) (verify offline plugin parity with `guardrailctl --client-version`). The current `v0.1.0-alpha.1` release does not include the full `hook`/`pack`/`mcp` plugin set yet—until a newer release is published, build all binaries from source with Go (version in [go.mod](go.mod)):
+See [Native installation](docs/native-install.md) for checksum verification, `PATH` setup, and manual archives from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) (verify offline plugin parity with `guardrailctl --client-version`). Or build all binaries from source with Go (version in [go.mod](go.mod)):
 
 ```sh
 git clone https://github.com/alibaba/open-guardrail.git
