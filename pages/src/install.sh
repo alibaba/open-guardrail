@@ -14,7 +14,7 @@ download() {
 
 install_native() {
     umask 077
-    tag=${1-v0.1.0-alpha.1}
+    tag=${1-v0.1.0-beta.1}
     [ "$#" -le 1 ] || fail 'Usage: sh install.sh [release-tag]'
     for tool in uname curl tar awk grep mktemp mkdir rmdir rm readlink diff mv ln; do
         command -v "$tool" >/dev/null 2>&1 || fail "Missing required command: $tool"
@@ -23,7 +23,7 @@ install_native() {
         fail 'Install sha256sum or shasum to verify downloads'
     case "$tag" in *[!0-9a-z.-]*) fail 'Invalid release tag' ;; esac
     printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' ||
-        fail 'Invalid release tag. Expected a version such as v0.1.0-alpha.1'
+        fail 'Invalid release tag. Expected a version such as v0.1.0-beta.1'
     case "$(uname -s)" in
         Darwin) os=darwin ;;
         Linux) os=linux ;;

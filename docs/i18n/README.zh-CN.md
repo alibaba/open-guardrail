@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/917ff03c-3c23-43cd-b443-223a0642900b
 
 ## 架构与场景包
 
-OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与**声明式场景包（Scenario Packs）**解耦：作者无需修改 Go 代码即可声明式定义新场景，使用者按需安装、启停并组合多个场景。
+OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与**声明式场景包**（Scenario Packs）解耦：作者无需修改 Go 代码即可声明式定义新场景，使用者按需安装、启停并组合多个场景。
 
 [![OpenGuardrail 三层架构：声明式场景包、可复用通道插件与场景无关的门禁核心。](../images/scenario-packs-architecture.zh-CN.png)](../images/scenario-packs-architecture.zh-CN.svg)
 
@@ -69,7 +69,7 @@ OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与*
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 ```
 
-校验方式、`PATH` 配置以及 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 手动归档下载详见[下载安装](native-install.zh-CN.md)（安装后可用 `guardrailctl --client-version` 离线核对插件版本一致性）。当前已发布的 `v0.1.0-alpha.1` 尚不含完整 `hook`/`pack`/`mcp` 插件集，在新版本发布前请先用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
+校验方式、`PATH` 配置以及 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 手动归档下载详见[下载安装](native-install.zh-CN.md)（安装后可用 `guardrailctl --client-version` 离线核对插件版本一致性）。也可以直接用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
 
 ```sh
 git clone https://github.com/alibaba/open-guardrail.git
