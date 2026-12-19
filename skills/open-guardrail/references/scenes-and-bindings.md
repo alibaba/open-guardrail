@@ -21,7 +21,7 @@ guardrailctl scene create \
 ```
 
 **Rules & Boundaries**:
-- `sceneKey` must match `^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`. The Spec YAML file size limit is 256 KiB.
+- `sceneKey` must match `^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`. The Spec YAML file size limit is 1 MiB (1,048,576 UTF-8 bytes).
 - Managed deployments may restrict self-service Scene creation; preserve permission errors instead of attempting workarounds.
 - Soft-deleted `sceneKey` values remain permanently reserved and cannot be re-initialized. Historical Run snapshots remain readable, while new submissions are blocked.
 - On uncertain timeout/transport errors for `scene create`, read back via `guardrailctl scene get <sceneKey> -f json` before retrying with the same `--operation-id`.
