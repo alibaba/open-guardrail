@@ -15,7 +15,7 @@ English | [简体中文](docs/i18n/README.zh-CN.md)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-[Why OpenGuardrail](#why-openguardrail) · [Architecture & Scenario Packs](#architecture--scenario-packs) · [Quickstart](#quickstart) · [Channels & Integrations](#channels--integrations) · [Docs](docs/README.md)
+[1-Minute Demo](#1-minute-demo-simulated-rollout-example) · [Architecture & Scenario Packs](#architecture--scenario-packs) · [Quickstart](#quickstart) · [Channels & Integrations](#channels--integrations) · [How It Works](#how-it-works) · [Docs](docs/README.md)
 
 </div>
 
@@ -34,7 +34,13 @@ Stop relying on system prompts alone and hoping AI agents won't break production
 *The agent proposes; an independent evaluator investigates; the gate decides.*
 *Status: `v1alpha1` preview — see [boundaries and current status](#boundaries--current-status).*
 
-[![An agent submits evidence, OpenGuardrail records a decision, and the execution tool checks it before acting.](docs/images/readme-hero.png)](docs/images/readme-hero.svg)
+### 1-Minute Demo (Simulated Rollout Example)
+
+This 1-minute animation uses simulated checkout/order data to illustrate the core loop: incomplete evidence keeps batch 2 on hold, a plain-language rule update (`v1 → v2`) takes effect without changing the delivery workflow, and a payment/order consistency check catches a paid-but-still-`pending` order (`BLOCKED / DENY`) even when metrics and alerts look green.
+
+https://github.com/user-attachments/assets/b026bad5-45d4-481a-a1e2-819803215a91
+
+[Watch 1-min video](https://github.com/user-attachments/assets/b026bad5-45d4-481a-a1e2-819803215a91) · [Offline GIF replay](docs/media/first-batch-run.en.gif) · [Try the local demo](examples/agent-demo/README.md) · [Try file cleanup without a model](examples/cleanup-demo/README.md)
 
 ---
 
@@ -46,8 +52,8 @@ OpenGuardrail decouples the **scenario-agnostic guardrail core**, **reusable cha
 
 - **Clear separation of concerns**: Channel rules (Hook / MCP Proxy) only decide **what to intercept**; once matched, the linked `GuardrailSpec` defines **what evidence is required before allowing execution**.
 - **Declarative first**: Packs ship `pack.yaml` and `spec.yaml` with user-editable natural-language instructions in `.guardrail/specs/<pack>.yaml`—zero executable code.
-- **Process-external evaluators**: The Go core stays model-agnostic; each scenario uses an independent read-only evaluator (e.g., `ocr`, a separate agent CLI, or a custom verifier).
-- **Multi-pack & direct-rule support**: Multiple enabled packs on the same channel compose with strict `AND` semantics. You can also register direct project command guards (`guardrailctl hook add`) or wrap a single MCP tool (`guardrailctl mcp --tool ... --spec ...`) without Git, Scenario Packs, or `ocr`.
+- **Process-external evaluators**: The Go core stays model-agnostic; each scenario plugs in an independent read-only evaluator (e.g., a CI job, an independent review CLI, or a custom verifier).
+- **Multi-pack & direct-rule support**: Multiple enabled packs on the same channel compose with strict `AND` semantics. You can also register direct project command guards (`guardrailctl hook add`) or wrap a single MCP tool (`guardrailctl mcp --tool ... --spec ...`) with just a local `GuardrailSpec` YAML.
 
 See the [Scenario Packs guide](docs/scenario-packs.md) to install, configure, or author your own pack.
 
@@ -57,9 +63,13 @@ See the [Scenario Packs guide](docs/scenario-packs.md) to install, configure, or
 
 ### 1. Install or build
 
-Download a native release archive that includes `open-guardrail`, `guardrailctl`, `guardrailctl-hook`, `guardrailctl-pack`, `guardrailctl-mcp`, and the built-in `registry` from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases), then verify offline plugin parity with `guardrailctl --client-version` (see [Native installation](docs/native-install.md); older releases such as `v0.1.0-alpha.1` do not include the full plugin set).
+On macOS or Linux (arm64 or amd64), install the latest published native release with:
 
-Or build all binaries from source with Go (version in [go.mod](go.mod)):
+```sh
+curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
+```
+
+See [Native installation](docs/native-install.md) for checksum verification, `PATH` setup, and manual archives from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) (verify offline plugin parity with `guardrailctl --client-version`). The current `v0.1.0-alpha.1` release does not include the full `hook`/`pack`/`mcp` plugin set yet—until a newer release is published, build all binaries from source with Go (version in [go.mod](go.mod)):
 
 ```sh
 git clone https://github.com/alibaba/open-guardrail.git
@@ -67,49 +77,36 @@ cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
 ```
 
-### 2. Enable your first guardrail in a project
+### 2. Guard your first action (no model or external evaluator required)
 
-**Option A — Built-in Scenario Pack (`ocr-push-gate`, requires [open-code-review (`ocr`)](https://github.com/alibaba/open-code-review) 1.14.8+):**
-
-```sh
-cd /path/to/your-repo
-guardrailctl pack install ocr-push-gate --agent all --scope project
-guardrailctl hook doctor --agent all --scope project
-```
-
-This starts a local SQLite service, registers non-destructive `PreToolUse` hooks for **Claude Code** (`.claude/settings.json`) and **Codex CLI** (`.codex/hooks.json`), and creates `.guardrail/specs/ocr-push-gate.yaml`.
-*(For Codex CLI, review and trust the new hook once in `/hooks`.)*
-
-**Option B — Direct command guard (no Git, Scenario Pack, or `ocr` required):**
+Register a direct command guard using a plain-language [GuardrailSpec](examples/policies/artifact-check.yaml):
 
 ```sh
 guardrailctl hook add --command 'artifact promote' --spec ./examples/policies/artifact-check.yaml
 guardrailctl hook check --command 'artifact promote --env staging'
 ```
 
-### 3. Customize rules in plain language
+Without valid evidence, the check returns `BLOCKED / DENY` together with the frozen policy requirements and a one-time Run credential. Ordinary commands pass through with zero HTTP overhead; editing the Spec automatically invalidates older approvals while historical Runs retain their original rules.
 
-For `ocr-push-gate`, edit `spec.instructions` in `.guardrail/specs/ocr-push-gate.yaml` (keeping the other fields and checks):
+To walk through a complete Run (freeze → submit evidence → `ALLOW`) with zero LLM setup, try the [no-model file cleanup demo](examples/cleanup-demo/README.md) or [Walk through a Run](docs/run-walkthrough.md).
 
-```yaml
-spec:
-  instructions: |-
-    Block commits that weaken or delete existing tests just to make checks pass.
-    Block silent error swallowing on database writes, payments, or auth flows.
-    Block unrelated refactors or leftover debug code.
-```
+### 3. Connect your channel & evaluator
 
-Run `guardrailctl hook eval` after editing to sync and freeze the project Spec. Spec changes invalidate older approvals, and every historical Run retains the exact rule text that was active. Ordinary commands pass through with zero HTTP overhead; remove hooks anytime with `guardrailctl hook uninstall --agent all`.
+- **Wrap an MCP server (`guardrailctl mcp`)** — Guard high-impact stdio MCP tools in Cursor, Claude Code, or Cline with argument-bound `ALLOW`:
+  ```sh
+  guardrailctl mcp --tool promote_artifact --spec ./examples/policies/artifact-check.yaml \
+    -- /absolute/path/to/artifact-mcp
+  ```
+  See [MCP Proxy](integrations/mcp-proxy/README.md) for multi-tool policies and remote servers.
 
----
+- **Enable a built-in Scenario Pack (`guardrailctl pack`)** — Install reusable packs for Coding Agents (Claude Code & Codex CLI; opt-in [Cline CLI](docs/cline-cli.md)). For example, `ocr-push-gate` plugs in [open-code-review (`ocr`)](https://github.com/alibaba/open-code-review) as an independent read-only evaluator before `git push`:
+  ```sh
+  guardrailctl pack install ocr-push-gate --agent all --scope project
+  guardrailctl hook doctor --agent all --scope project
+  ```
+  See [Scenario Packs](docs/scenario-packs.md) to customize `spec.instructions`, evaluate pushes with `guardrailctl hook eval`, uninstall hooks (`guardrailctl hook uninstall --agent all`), or author your own pack with any evaluator.
 
-## See It in Action
-
-OpenGuardrail can review the first batch of a production rollout. This demo uses simulated order data to show how consistency checks between payments and orders can reveal potential risks even when metrics and alerts show no signs of trouble.
-
-https://github.com/user-attachments/assets/b026bad5-45d4-481a-a1e2-819803215a91
-
-[Try the local first-batch demo](examples/agent-demo/README.md) · [Offline GIF replay](docs/media/first-batch-run.en.gif) · [Try file cleanup without a model](examples/cleanup-demo/README.md)
+- **Gate CI/CD, Agent plugins & production rollouts** — Load native plugins for [pi and DeepSeek Harness (DSH)](integrations/agent-plugins/README.md), verify commit- and environment-bound `ALLOW` decisions in [GitHub Actions](integrations/github-actions/README.md), [Jenkins](integrations/jenkins/README.md), [Argo Rollouts](integrations/argo/README.md), [Kubernetes](integrations/k8s_ops/README.md), or try the [first-batch production rollout demo](examples/agent-demo/README.md).
 
 ---
 
@@ -117,17 +114,18 @@ https://github.com/user-attachments/assets/b026bad5-45d4-481a-a1e2-819803215a91
 
 The same scenario-agnostic policy, evidence, and decision contract powers local coding agents, MCP servers, and production delivery pipelines:
 
-| Goal | Guide |
-| --- | --- |
-| **Coding Agent Hooks (`guardrailctl hook`)** — `PreToolUse` gates for Claude Code and Codex CLI via Scenario Packs or direct project command rules | [Local ScenarioPacks](docs/scenario-packs.md) |
-| Check stdio tool calls against their exact arguments | [MCP proxy](integrations/mcp-proxy/README.md) |
-| Explore the built-in ScenarioPacks | [ScenarioPack registry](packs/registry.json) and [pack guide](packs/README.md) |
-| Verify a release decision in a separate deployment job | [GitHub Actions](integrations/github-actions/README.md) |
-| **Production First-Batch Rollout** — Correlate metrics, error logs, code changes, and simulated order states to decide whether to proceed with the next batch ([30s GIF](docs/media/first-batch-run.en.gif)) | [Agent demo](examples/agent-demo/README.md) |
-| **Jenkins / Argo Rollouts** — Simulated delivery pipeline gates | [Jenkins](integrations/jenkins/README.md) · [Argo Rollouts](integrations/argo/README.md) |
-| **Custom Applications** — Integrate directly over HTTP or CLI | [HTTP API](docs/api.md) · [OpenAPI](api/openapi/openapi.yaml) · [CLI](cmd/guardrailctl/README.md) |
+| Channel / Integration | What it protects | Guide |
+| --- | --- | --- |
+| **CLI Hooks (`guardrailctl hook`)** | `PreToolUse` gates for Claude Code and Codex CLI via direct project command rules or Scenario Packs, plus opt-in Cline CLI command hooks | [Local ScenarioPacks](docs/scenario-packs.md) · [Cline CLI](docs/cline-cli.md) |
+| **Agent Plugins (`pi` / `DSH`)** | Native host plugins for `pi` (`pi.mjs`) and DeepSeek Harness / DSH (`dsh.mjs`) attaching real tool observations as evidence | [Agent Plugins](integrations/agent-plugins/README.md) · [Plugin Trial](docs/plugin-trial.md) |
+| **MCP Proxy (`guardrailctl mcp`)** | Wraps stdio MCP servers (Cursor, Claude Code, Cline); read-only calls pass through, guarded calls require argument-bound `ALLOW` and support lazy per-tool local Spec resolution | [MCP Proxy](integrations/mcp-proxy/README.md) |
+| **Production First-Batch Rollout** | Correlate metrics, error logs, code changes, and simulated order states to decide whether to proceed with the next batch | [Agent demo](examples/agent-demo/README.md) |
+| **Kubernetes Live-State Ops** | Verify Deployment scale-downs against live cluster state before applying changes | [Kubernetes Ops](integrations/k8s_ops/README.md) |
+| **GitHub Actions** | Verifies an unexpired commit- and environment-bound `ALLOW` before deployment | [GitHub Actions](integrations/github-actions/README.md) |
+| **Jenkins / Argo Rollouts** | Simulated delivery pipeline gates | [Jenkins](integrations/jenkins/README.md) · [Argo Rollouts](integrations/argo/README.md) |
+| **Custom Applications** | Integrate directly over HTTP or CLI | [HTTP API](docs/api.md) · [OpenAPI](api/openapi/openapi.yaml) · [CLI](cmd/guardrailctl/README.md) |
 
-**MCP Proxy (`guardrailctl mcp`)** — Wraps stdio MCP servers (Cursor, Claude Code, Cline); read-only calls pass through, guarded calls require argument-bound `ALLOW` and support lazy per-tool local Spec resolution.
+Explore the built-in single-branch push review and artifact promotion examples in the [ScenarioPack registry](packs/registry.json) and [pack guide](packs/README.md).
 
 See [all integrations](integrations/README.md) for prerequisites and examples.
 
@@ -139,6 +137,8 @@ See [all integrations](integrations/README.md) for prerequisites and examples.
 2. **Freeze a Run.** The server captures the selected immutable policy revision and the exact operation context (`changeSet`).
 3. **Evaluate independently.** A process-external evaluator or CI job checks the target and submits structured evidence with the Run's own credential. All checks must pass for `ALLOW`.
 4. **Enforce and audit.** The execution tool verifies the authoritative Run (`PASS → ALLOW`; `BLOCKED` or `UNKNOWN → DENY`), target match, and validity window, with full history in the embedded Web Console (`open-guardrail serve` → `http://127.0.0.1:8080`).
+
+[![An agent submits evidence, OpenGuardrail records a decision, and the execution tool checks it before acting.](docs/images/readme-hero.png)](docs/images/readme-hero.svg)
 
 [Walk through a Run](docs/run-walkthrough.md) · [Core concepts](docs/concepts.md)
 
