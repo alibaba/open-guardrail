@@ -5,6 +5,9 @@
 See the [beta.1 candidate notes](releases/v0.1.0-beta.1.md) and [upgrade guide](upgrade-beta.1.md).
 Beta.1 supersedes the unpublished alpha.2 candidate.
 
+- [Cline CLI checks](cline-cli.md) now honor an explicit `--cwd` for every
+  command in a batch. Without it, checks still use `--repo`.
+
 - The [native installer](native-install.md) checks the archive checksum before
   switching versions on macOS and Linux. It defaults to the published alpha.1.
   Switching back to a version without CLI plugins removes only the plugin

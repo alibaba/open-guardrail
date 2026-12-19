@@ -42,7 +42,10 @@ on stdin. A minimal example is
 ```
 
 The adapter reads the typed input, validates the whole batch, and checks each
-command in order from the hook working directory. It never executes the commands.
+command in order from the hook working directory. When calling
+`guardrailctl hook check --client cline` directly, `--cwd` selects the working
+directory for the entire batch. It defaults to `--repo` (the current directory
+if omitted). The checker never executes the commands.
 A denial stops the entire tool call. The wrapper prints `{"cancel":false}` on
 success or a cancellation with an error message on failure. Diagnostic output
 goes to stderr. Malformed command payloads, conflicting command fields,
