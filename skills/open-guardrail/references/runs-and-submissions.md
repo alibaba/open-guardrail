@@ -113,7 +113,7 @@ guardrailctl run submission create <runId> \
 2. **CAS baseline**: `baseSubmissionNo` must equal the Run's current `latestSubmissionNo`. Re-read `run get` before any follow-up submission.
 3. **Verdict aggregation**: Any `BLOCKED` check requires top-level `BLOCKED`; else any `UNKNOWN` requires `UNKNOWN`; only all `PASS` allows `PASS`.
 4. **Field & size limits**:
-   - `observedAt`: RFC3339 timestamp with timezone; optional `reference`: absolute URI (<= 2048 chars).
+   - `observedAt`: RFC3339 timestamp with timezone; optional `reference`: nonblank UTF-8 text of up to 2048 Unicode code points. A URI is not required.
    - Top-level and Check `summary` <= 8192 UTF-16 code units; `querySummary` and `resultSummary` must be non-whitespace and <= 4096 UTF-16 code units.
    - Single Evidence entry <= 16 KiB serialized JSON; total request body <= 1 MiB. Never include secrets or tokens in evidence (rejected by the server).
 5. **Uncertain submission recovery**: On timeout or transport error, run `run get <runId>` and `run submission list <runId>` first; retry with the exact same `--operation-id` only if the submission was not accepted.

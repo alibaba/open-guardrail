@@ -36,7 +36,7 @@ spec:
 ```
 
 **Pre-Submission Checklist (Common Rejection Causes)**:
-1. **Identifier syntax**: `metadata.name`, `spec.checks[].id`, and `spec.checks[].evidenceRequirements[].id` must match `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$` (**lowercase letters, digits, and hyphens only — no underscores, no uppercase**), length 1–128.
+1. **Identifier syntax**: `metadata.name`, `spec.checks[].id`, and `spec.checks[].evidenceRequirements[].id` must match `^[a-z]([a-z0-9-]{0,126}[a-z0-9])?$` (1–128 characters). Consecutive hyphens are allowed inside an identifier.
 2. **Required `instructions`**: `spec.checks[].instructions` is **required** on every Check. Checks count: 1–20; evidence requirements per Check: 1–20; IDs must be unique within their scope.
 3. **`validForSeconds` vs Run TTL**: `spec.validForSeconds` is an unquoted positive integer (`1`–`9007199254740991`, default `3600`) controlling terminal Decision validity. **Run timeout (`runTtlSeconds`) is not part of Spec YAML** and will be rejected as an unknown field.
 4. **Size limits**: `displayName` <= 128 chars, `description` <= 1024 chars, `criteria.*` <= 2048 chars, `instructions` <= 8000 chars; use one YAML document with <= 4096 nodes and max nesting depth 16. Check the byte limit in the matching service version’s Scenes and Specs guide before submitting large documents. `appliesToVerdicts` must be a nonempty unique subset of `[PASS, BLOCKED, UNKNOWN]`.
@@ -50,7 +50,7 @@ Created Runs freeze their selected Revision and `specDigest` at creation time. L
 guardrailctl policy get <policyId> -f json
 guardrailctl policy draft get <policyId> -f json
 
-# 2. Save and validate Draft (at most one Draft per Policy)
+# 2. Save the Draft (at most one per Policy). Drafts may be incomplete. Publishing validates the Spec.
 guardrailctl policy draft save <policyId> --spec ./spec.yaml -f json
 
 # 3. Publish immutable Revision (pass stable --operation-id; omit --spec to publish stored Draft)
