@@ -2,6 +2,7 @@
 package hookcmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,7 +68,7 @@ func NewCommand(in io.Reader, out, diagnostic io.Writer) *cobra.Command {
 	root.PersistentFlags().StringVar(&o.server, "server", "", "explicit loopback service origin")
 	root.PersistentFlags().StringVar(&o.format, "format", o.format, "table, plain or json")
 	root.PersistentFlags().StringVar(&o.command, "command", "", "exact proposed shell command; eval otherwise uses the last blocked action")
-	root.PersistentFlags().StringVar(&o.cwd, "cwd", "", "working directory for --command")
+	root.PersistentFlags().StringVar(&o.cwd, "cwd", "", "working directory for commands (defaults to --repo)")
 	root.PersistentFlags().StringVar(&o.ocrBin, "ocr-bin", "", "trusted OCR executable")
 	root.PersistentFlags().StringVar(&o.client, "client", "", "client identity supplied by the installed Hook")
 	root.PersistentFlags().StringVar(&o.managedConfig, "managed-config", "", "installed client configuration path")
@@ -86,8 +87,9 @@ func NewCommand(in io.Reader, out, diagnostic io.Writer) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cwd := cmp.Or(o.cwd, o.repo)
 			for _, command := range commands {
-				if err := checkEvent(cmd.Context(), o, command, o.repo, "Bash", true); err != nil {
+				if err := checkEvent(cmd.Context(), o, command, cwd, "Bash", true); err != nil {
 					return err
 				}
 			}
@@ -210,10 +212,7 @@ func connect(ctx context.Context, o *options, start bool) (*localapi.Client, err
 }
 
 func readAction(o *options, in io.Reader) (command, cwd, tool string, event bool, err error) {
-	cwd, tool = o.cwd, "Bash"
-	if cwd == "" {
-		cwd = o.repo
-	}
+	cwd, tool = cmp.Or(o.cwd, o.repo), "Bash"
 	if o.command != "" {
 		return o.command, cwd, tool, false, nil
 	}

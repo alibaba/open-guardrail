@@ -314,27 +314,39 @@ func checkClineProjectRules(t *testing.T, agent string) {
 	}
 	server := testService(t)
 	var out, diagnostic bytes.Buffer
-	args := []string{"--agent", agent, "--repo", root, "--server", server}
-	add := []string{"add", "--command", "artifact promote", "--spec", "../../examples/policies/artifact-check.yaml"}
+	args := []string{"--agent", agent, "--server", server}
+	add := []string{"add", "--repo", root, "--command", "artifact promote", "--spec", "../../examples/policies/artifact-check.yaml"}
 	code := hookcmd.Main(append(add, args...), nil, &out, &diagnostic)
 	if code != 0 || (agent == "cline" && strings.Contains(diagnostic.String(), "Codex")) {
 		t.Fatalf("add: code %d, %s", code, diagnostic.String())
 	}
+	other := t.TempDir()
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const batch = `["git status","artifact promote"]`
 	for _, tc := range []struct {
-		commands string
-		want     int
+		commands, repo, cwd string
+		want                int
 	}{
-		{`["git status","artifact list"]`, 0},
-		{`["git status","artifact promote"]`, 2},
-		{`[{"command":"artifact","args":["promote"]}]`, 2},
+		{`["git status","artifact list"]`, root, "", 0},
+		{batch, root, "", 2},
+		{`[{"command":"artifact","args":["promote"]}]`, root, "", 2},
+		{batch, other, child, 2}, // Inherit the rule from the working directory's parent.
+		{batch, root, other, 0},  // The command runs outside the registered project.
 	} {
 		out.Reset()
 		diagnostic.Reset()
 		event := `{"hookName":"tool_call","tool_call":{"name":"run_commands","input":{"commands":` + tc.commands + `}}}`
-		check := []string{"check", "--client", "cline"}
+		check := []string{"check", "--client", "cline", "--repo", tc.repo}
+		if tc.cwd != "" {
+			check = append(check, "--cwd", tc.cwd)
+		}
 		code := hookcmd.Main(append(check, args...), strings.NewReader(event), &out, &diagnostic)
-		if code != tc.want || (code != 0 && !strings.Contains(diagnostic.String(), "command rule artifact-check")) {
-			t.Fatalf("%s: code %d, %s", tc.commands, code, diagnostic.String())
+		if code != tc.want || out.Len() != 0 || (code != 0 && !strings.Contains(diagnostic.String(), "command rule artifact-check")) {
+			t.Errorf("%s repo=%q cwd=%q: got %d, want %d, stdout %q, stderr %q",
+				tc.commands, tc.repo, tc.cwd, code, tc.want, out.String(), diagnostic.String())
 		}
 	}
 }
