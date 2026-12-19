@@ -47,10 +47,16 @@ command in order from the hook working directory. When calling
 directory for the entire batch. It defaults to `--repo` (the current directory
 if omitted). The checker never executes the commands.
 A denial stops the entire tool call. The wrapper prints `{"cancel":false}` on
-success or a cancellation with an error message on failure. Diagnostic output
-goes to stderr. Malformed command payloads, conflicting command fields,
-duplicate JSON keys and events larger than 256 KiB are rejected. Other tools
-can omit input. Ordinary unmatched commands require no service request.
+success or a cancellation with an error message on failure. The installed
+hook uses fixed messages for invalid events and command authorization
+failures. Other errors retain the generic cancellation message. Rule details,
+command text and paths stay out of the reply. Full diagnostics go to stderr.
+To update an unedited managed script, rerun setup and repeat the host
+probe above. An older script or checker still gives the generic message.
+
+Malformed command payloads, conflicting command fields, duplicate JSON keys
+and events larger than 256 KiB are rejected. Other tools can omit input.
+Ordinary unmatched commands require no service request.
 
 This adapter handles direct command rules. Installing a Cline hook does not
 add Cline to ScenarioPacks that specify other clients. Existing client filters
