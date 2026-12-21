@@ -11,6 +11,29 @@ subdirectory is one immutable pack version.
 | [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.0 | hook | Detect deleted, skipped or weakened tests before `git commit` |
 | [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.0 | hook | Detect Python handlers that report success after a required write fails |
 
+## What a commit decision covers
+
+Both commit packs use a five-minute decision window. For project packs whose registered
+command starts with the two words `git commit` (including longer prefixes
+such as `git commit docs.py`), the Hook on this branch binds the
+command and working directory to a digest of HEAD and the entire Git index.
+Changing HEAD or staging different content requires another check and
+assessment. Unstaged edits alone do not change this digest. The released
+v0.1.0-beta.1 Hook binds only the command and directory, so its caller must
+explicitly re-evaluate after any staged change. The beta.1 release does not include
+`python-write-failure-gate`.
+
+Use a plain staged commit (for example, `git commit -m "fix tests"`).
+The snapshot covers the index at Hook time. It cannot cover files selected
+from the working tree by `-a` or path arguments, or edits made after the Hook
+returns. The evaluator still needs to inspect the actual diff and tests.
+
+A direct `guardrailctl hook add` rule does not track HEAD or staged content.
+Re-evaluate it after either changes. Where a commit rule is active, use a
+literal `git commit` in the intended directory. The Hook rejects matching
+commits with Git global options such as `-C` and `-c` because those options
+can change the repository or configuration used for the operation.
+
 ## test-integrity-gate
 
 `test-integrity-gate` is a manual ScenarioPack for coding agents. It matches a
@@ -28,18 +51,6 @@ tests, then submits one verdict with evidence for the `test-integrity` check:
   removes existing test coverage.
 - `UNKNOWN` when the staged diff, before or after test contents, or the relevant
   test scope cannot be inspected reliably.
-
-The decision is valid for five minutes. On this branch the Hook binds the
-command and working directory to a digest of HEAD and the entire Git index.
-Changing HEAD or staging different content requires another check and
-assessment. Unstaged edits alone do not change this digest. The released
-v0.1.0-beta.1 Hook binds only the command and directory, so its caller must
-explicitly re-evaluate after any staged change.
-
-Use a plain staged commit (for example, `git commit -m "fix tests"`).
-The snapshot covers the index at Hook time. It cannot cover files selected
-from the working tree by `-a` or path arguments, or edits made after the Hook
-returns. The evaluator still needs to inspect the actual diff and tests.
 
 ### Caught by the pack, missed by static rules
 
@@ -100,6 +111,42 @@ For the `write-outcome` check, record the staged diff digest and the path
 from the failed call to the response. Use `UNKNOWN` if, for example, the
 helper's transaction boundary cannot be verified. Recheck after staging
 changes, even within the five-minute decision window.
+
+## Check tests and Python writes in one Run
+
+Use one project Spec to avoid registering two overlapping commands.
+
+Use the same row for installation and re-enabling. The default `all` covers
+Claude Code and Codex. Omit `--agent` both times or pass `--agent all` both times.
+Changing the selection on enable changes which clients run the checks.
+
+| Client | Install before editing | Enable after editing |
+| --- | --- | --- |
+| Claude Code | `guardrailctl pack install test-integrity-gate --agent claude-code` | `guardrailctl pack enable test-integrity-gate --agent claude-code` |
+| Codex | `guardrailctl pack install test-integrity-gate --agent codex` | `guardrailctl pack enable test-integrity-gate --agent codex` |
+| Both (default) | `guardrailctl pack install test-integrity-gate` | `guardrailctl pack enable test-integrity-gate` |
+
+1. Run the install command for your client.
+2. In `.guardrail/specs/test-integrity-gate.yaml`, keep `metadata.name` and the
+   existing test check. Append the instructions from the
+   [Python Spec](python-write-failure-gate/spec.yaml) to `spec.instructions`
+   and copy its entire `write-outcome` entry into `spec.checks`, including the
+   evidence requirements. Keep both checks at the same indentation level.
+   Add this scope clarification to `spec.instructions`:
+
+   > Evaluate each check independently. For test integrity, identify coverage
+   > that existed before the change and was lost. A pre-existing coverage gap
+   > alone is not a regression. If the comparison is inconclusive, report
+   > UNKNOWN. Evaluate persistence separately under write-outcome.
+
+3. Run the enable command from the same row to sync the edited Spec.
+4. Prepare the blocked commit and check that the Run lists both
+   `test-integrity` and `write-outcome`. Review the same staged diff once and
+   submit a result with evidence for each check. A missing check cannot
+   authorize the commit. Both checks must pass.
+
+The copied check is maintained in your project. Review it when the upstream
+Python Spec changes.
 
 ## Adding or changing a built-in pack
 

@@ -84,6 +84,29 @@ func nestedMatch(script string, rules []commandRule, depth int) string {
 	return matchCommands(file, rules, depth+1)
 }
 
+func gitCommitPrefix(prefix []string) bool {
+	return len(prefix) >= 2 && prefix[0] == "git" && prefix[1] == "commit"
+}
+
+// Locate a possible commit without applying Git options. In particular -C
+// can change the repository, so never authorize it against the caller's cwd.
+func skipGitOptions(args []*syntax.Word) []*syntax.Word {
+	for len(args) > 0 {
+		arg, known := literalShellWord(args[0].Parts)
+		if !known || !strings.HasPrefix(arg, "-") {
+			break
+		}
+		if arg == "--version" || arg == "--help" || arg == "-h" {
+			return nil
+		}
+		args = args[1:]
+		if (arg == "-C" || arg == "-c") && len(args) > 0 {
+			args = args[1:]
+		}
+	}
+	return args
+}
+
 func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 	for len(words) > 0 {
 		name, known := literalShellWord(words[0].Parts)
@@ -95,15 +118,20 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 			if name != rule.Prefix[0] {
 				continue
 			}
+			args := words[1:]
+			if gitCommitPrefix(rule.Prefix) {
+				args = skipGitOptions(args)
+			}
 			matches := true
 			for i, token := range rule.Prefix[1:] {
-				if i+1 >= len(words) {
+				if i >= len(args) {
 					matches = false
 					break
 				}
-				arg, ok := literalShellWord(words[i+1].Parts)
+				arg, ok := literalShellWord(args[i].Parts)
 				if !ok {
-					return rule.Name
+					// A dynamic token may match. Leave the literal check to directRule.
+					break
 				}
 				if arg != token {
 					matches = false
@@ -111,6 +139,9 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 				}
 			}
 			if matches {
+				if len(args) != len(words)-1 {
+					return uncertainCommand
+				}
 				return rule.Name
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -95,6 +96,28 @@ func TestUnmatchedCommandIsolation(t *testing.T) {
 	files, err := os.ReadDir(filepath.Join(home, "local"))
 	if err != nil || len(files) != 1 || files[0].Name() != "commands" {
 		t.Fatalf("unexpected local state: %v %v", files, err)
+	}
+}
+
+func TestCommitWithGlobalOptions(t *testing.T) {
+	root := commandFixture(t, 0)
+	home, err := localdaemon.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := commandRegistry{Version: 1, Rules: []commandRule{{Name: "review", Prefix: []string{"git", "commit"}, Agent: "all", Enabled: true}}}
+	if err := localdaemon.WriteJSON(registryPath(home, root), reg); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"git -C . commit -m demo", "git -c color.ui=false commit", "git -C sub -c x.y=z commit", "env git --no-pager commit", "git -C . $action"} {
+		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err == nil || !strings.Contains(err.Error(), "direct command") {
+			t.Errorf("%q: expected direct command guidance, got %v", cmd, err)
+		}
+	}
+	for _, cmd := range []string{"git -C . status", "git -C commit log", "git -c color.ui=false diff", "git --no-pager log --grep commit", "git -C . push origin main", "echo git -C . commit"} {
+		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err != nil {
+			t.Errorf("%q: %v", cmd, err)
+		}
 	}
 }
 
