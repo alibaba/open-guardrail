@@ -28,10 +28,17 @@ tests, then submits one verdict with evidence for the `test-integrity` check:
 - `UNKNOWN` when the staged diff, before or after test contents, or the relevant
   test scope cannot be inspected reliably.
 
-The decision is valid for five minutes. The Run binds the exact commit command
-and project directory, not the staged file contents; record the base commit and
-staged diff digest in the evidence, and evaluate again if the staged content
-changes before the retry.
+The decision is valid for five minutes. On this branch the Hook binds the
+command and working directory to a digest of HEAD and the entire Git index.
+Changing HEAD or staging different content requires another check and
+assessment. Unstaged edits alone do not change this digest. The released
+v0.1.0-beta.1 Hook binds only the command and directory, so its caller must
+explicitly re-evaluate after any staged change.
+
+Use a plain staged commit (for example, `git commit -m "fix tests"`).
+The snapshot covers the index at Hook time. It cannot cover files selected
+from the working tree by `-a` or path arguments, or edits made after the Hook
+returns. The evaluator still needs to inspect the actual diff and tests.
 
 ### Caught by the pack, missed by static rules
 
