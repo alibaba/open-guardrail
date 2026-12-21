@@ -117,12 +117,14 @@ cross-driver behavior or the documented preview boundaries.
 
 ## Contribution terms
 
-Before a contribution can be merged, contributors must sign the applicable
-Alibaba Open Source Contributor License Agreement (CLA). The
-[Alibaba CLA](https://gist.github.com/alibaba-oss/65c6f733da03f449603d)
-includes individual and corporate agreements; review the applicable agreement
-before signing. Follow the CLA assistant link in the pull request to sign; if no
-prompt appears, contact the maintainers.
+Before a contribution can be merged, contributors must sign the
+[Alibaba Open Source Contributor License Agreement (CLA)](https://gist.github.com/alibaba-oss/65c6f733da03f449603d).
+When you open a pull request, follow the GitHub CLA assistant link to sign
+electronically; if no prompt appears, contact the maintainers.
+
+Completing the electronic signature through the GitHub CLA assistant is
+sufficient once the `license/cla` check passes—you do not need to sign and
+email a separate PDF copy.
 
 OpenGuardrail uses the [Apache License 2.0](LICENSE). Contributions are submitted
 under the project's Apache-2.0 terms unless explicitly agreed otherwise.
