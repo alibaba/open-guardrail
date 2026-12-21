@@ -7,12 +7,13 @@ authorization and user-interface protocols are outside the SDK.
 ## Install and contract
 
 ```sh
-go get github.com/alibaba/open-guardrail/sdks/go@<sdk-version>
+go get github.com/alibaba/open-guardrail/sdks/go@v0.1.0
 ```
 
 This independent Go 1.22 module has no third-party runtime dependencies.
-Publish it with `sdks/go/vX.Y.Z` tags, independently of server/CLI releases.
-No SDK release tag is created by this change.
+Releases use independent `sdks/go/vX.Y.Z` tags (separate from server/CLI releases);
+see [pkg.go.dev](https://pkg.go.dev/github.com/alibaba/open-guardrail/sdks/go) for
+package documentation.
 
 Import models from `github.com/alibaba/open-guardrail/sdks/go/openapi`.
 They are generated from the canonical [OpenAPI](../../api/openapi/openapi.yaml),

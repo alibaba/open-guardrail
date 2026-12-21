@@ -126,7 +126,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 | **Kubernetes 实态操作** | 在执行 Deployment 缩容前结合集群实时状态核验是否放行 | [Kubernetes 实态门禁](../../integrations/k8s_ops/README.md) |
 | **GitHub Actions** | 在独立部署任务中核验绑定提交与环境的未过期 `ALLOW` | [GitHub Actions](../../integrations/github-actions/README.md) |
 | **Jenkins / Argo Rollouts** | 用模拟数据体验交付流水线门禁 | [Jenkins](../../integrations/jenkins/README.md) · [Argo Rollouts](../../integrations/argo/README.md) |
-| **接入自有应用** | 通过标准接口或 CLI 集成 | [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
+| **接入自有应用** | 通过 Go SDK、HTTP 接口或 CLI 集成 | [Go SDK](../../sdks/go/README.md) · [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
 
 在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看测试完整性、单分支推送评审和制品晋级示例。
 
