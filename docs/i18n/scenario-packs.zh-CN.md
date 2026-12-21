@@ -3,6 +3,9 @@
 Phase 1 提供 macOS / Linux 上的场景包安装、OCR 独立评估和 Claude Code /
 Codex CLI Hook 门禁。命令通过独立插件运行，核心 CLI 保留现有原语。
 
+[Cline CLI 命令检查](../cline-cli.md)需单独启用，仅检查直接注册的命令规则。
+启用后仍按场景包原有的客户端范围执行。
+
 [完整协议与使用说明](../scenario-packs.md)
 
 ## 开始使用
@@ -139,11 +142,15 @@ Codex 还需要在 `/hooks` 信任当前 Hook；Claude Code 需要支持
 及其[配置测试](https://github.com/openai/codex/blob/main/codex-rs/config/src/hooks_tests.rs)核对；
 这不代表已在每个客户端版本完成宿主实测，仍需信任后执行下方探针。
 
-未评审的推送被阻断后：
+### 评审与重试推送
+
+如果 Hook 在过去一小时内拦截过本仓库的推送，可直接评估最近一次被拦截的推送。
+首次评估、记录已过期或拟推送的命令有变化时，用 `--command` 指定完整命令。
+以下两种方式任选其一，评估本身不会执行推送。
 
 ```sh
 guardrailctl hook eval
-# 也可以显式指定原动作：
+# 或显式指定拟推送的命令：
 guardrailctl hook eval --command 'git push origin feature:refs/heads/main'
 ```
 

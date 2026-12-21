@@ -1,9 +1,17 @@
 # Release notes
 
+[Beta.1 release notes](releases/v0.1.0-beta.1.md) · [Upgrade guide](upgrade-beta.1.md)
+
 ## Unreleased
 
-See the [beta.1 candidate notes](releases/v0.1.0-beta.1.md) and [upgrade guide](upgrade-beta.1.md).
-Beta.1 supersedes the unpublished alpha.2 candidate.
+- The [native installer](native-install.md) and product website now default to
+  the published `v0.1.0-beta.1` release.
+
+## v0.1.0-beta.1 (2026-12-19)
+
+See the [v0.1.0-beta.1 release notes](releases/v0.1.0-beta.1.md) and
+[upgrade guide](upgrade-beta.1.md). `v0.1.0-beta.1` supersedes the unpublished
+`v0.1.0-alpha.2` candidate.
 
 - The [Cline CLI hook](cline-cli.md) now distinguishes invalid tool input
   from commands without authorization in cancellation messages. Rerun
@@ -13,9 +21,8 @@ Beta.1 supersedes the unpublished alpha.2 candidate.
   command in a batch. Without it, checks still use `--repo`.
 
 - The [native installer](native-install.md) checks the archive checksum before
-  switching versions on macOS and Linux. It defaults to the published alpha.1.
-  Switching back to a version without CLI plugins removes only the plugin
-  links managed by the installer.
+  switching versions on macOS and Linux. Switching back to a version without CLI
+  plugins removes only the plugin links managed by the installer.
 
 - The [Kubernetes scale-down example](../integrations/k8s_ops/README.md)
   checks a Deployment's identity, version and desired replica count against

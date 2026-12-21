@@ -2,7 +2,7 @@
 
 The console, CLI and management API use direct access. Only assessment submission requires a Run credential. See [Access](access.md).
 
-The [beta.1 candidate](upgrade-beta.1.md) includes the native `open-guardrail` server,
+The published **[v0.1.0-beta.1](releases/v0.1.0-beta.1.md)** release includes the native `open-guardrail` server,
 `guardrailctl`, its Hook, Pack and MCP executables, the optional `skills/open-guardrail` directory,
 configuration and user guides, the OpenAPI document, policy/observation examples,
 CD integration recipes and `.agents/skills/open-guardrail-demo`. Archives also retain
@@ -24,7 +24,7 @@ For `v0.1.0-alpha.1` and later, one checksum file covers all five download archi
 In a directory containing only your chosen archive and the checksum file:
 
 ```sh
-release_archive=open-guardrail-0.1.0-alpha.1-linux-amd64.tar.gz
+release_archive=open-guardrail-0.1.0-beta.1-linux-amd64.tar.gz
 awk -v name="$release_archive" '$2 == name { print }' SHA256SUMS | sha256sum -c -
 # macOS: choose darwin-arm64 or darwin-amd64, then use:
 # awk -v name="$release_archive" '$2 == name { print }' SHA256SUMS | shasum -a 256 -c -
@@ -32,9 +32,9 @@ awk -v name="$release_archive" '$2 == name { print }' SHA256SUMS | sha256sum -c 
 
 Choose the version and platform you downloaded. For publisher authentication, follow
 [provenance verification](#verify-release-provenance). Extract the verified native
-archive into an empty directory and run `./open-guardrail serve`. With alpha.1,
-follow [native installation](native-install.md) to initialize an administrator
-and use the matching CLI. Development builds use [direct access](access.md).
+archive into an empty directory and run `./open-guardrail serve`. `v0.1.0-beta.1`
+uses [direct access](access.md) without requiring a local administrator password.
+For older `v0.1.0-alpha.1` archives, see the [upgrade guide](upgrade-beta.1.md).
 Use a persistent `--data-dir` for data you want to keep.
 
 The older `alpha.0` detached-checksum layout is described in its
