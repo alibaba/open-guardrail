@@ -126,7 +126,7 @@ The same scenario-agnostic policy, evidence, and decision contract powers local 
 | **Kubernetes Live-State Ops** | Verify Deployment scale-downs against live cluster state before applying changes | [Kubernetes Ops](integrations/k8s_ops/README.md) |
 | **GitHub Actions** | Verifies an unexpired commit- and environment-bound `ALLOW` before deployment | [GitHub Actions](integrations/github-actions/README.md) |
 | **Jenkins / Argo Rollouts** | Simulated delivery pipeline gates | [Jenkins](integrations/jenkins/README.md) · [Argo Rollouts](integrations/argo/README.md) |
-| **Custom Applications** | Integrate directly over HTTP or CLI | [HTTP API](docs/api.md) · [OpenAPI](api/openapi/openapi.yaml) · [CLI](cmd/guardrailctl/README.md) |
+| **Custom Applications** | Integrate directly with the Go SDK, HTTP API, or CLI | [Go SDK](sdks/go/README.md) · [HTTP API](docs/api.md) · [OpenAPI](api/openapi/openapi.yaml) · [CLI](cmd/guardrailctl/README.md) |
 
 Explore test integrity, single-branch push review and artifact promotion in the [ScenarioPack registry](packs/registry.json) and [pack guide](packs/README.md).
 
