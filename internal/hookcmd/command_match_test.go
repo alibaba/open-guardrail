@@ -109,12 +109,27 @@ func TestCommitWithGlobalOptions(t *testing.T) {
 	if err := localdaemon.WriteJSON(registryPath(home, root), reg); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"git -C . commit -m demo", "git -c color.ui=false commit", "git -C sub -c x.y=z commit", "env git --no-pager commit", "git -C . $action"} {
+	for _, cmd := range []string{
+		"git -C . commit -m demo", "git -c color.ui=false commit", "git -C sub -c x.y=z commit",
+		"env git --no-pager commit", "git -C . $action",
+		"git --git-dir .git --work-tree . commit -m demo",
+		"git --git-dir=.git --work-tree=. commit", "git --namespace team commit",
+		"git --config-env color.ui=COLOR commit", "git --attr-source HEAD commit",
+		"git --shallow-file shallow commit", "git --exec-path=/tools commit",
+		"git --unknown-option value commit", "git --git-dir",
+	} {
 		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err == nil || !strings.Contains(err.Error(), "direct command") {
 			t.Errorf("%q: expected direct command guidance, got %v", cmd, err)
 		}
 	}
-	for _, cmd := range []string{"git -C . status", "git -C commit log", "git -c color.ui=false diff", "git --no-pager log --grep commit", "git -C . push origin main", "echo git -C . commit"} {
+	for _, cmd := range []string{
+		"git -C . status", "git -C commit log", "git -c color.ui=false diff",
+		"git --no-pager log --grep commit", "git -C . push origin main", "echo git -C . commit",
+		"git --namespace commit status", "git --git-dir commit status", "git --work-tree commit log",
+		"git --exec-path commit", "git --html-path commit", "git --man-path commit",
+		"git --info-path commit", "git -v commit", "git --list-cmds=builtins commit",
+		"git --config-env=color.ui=COLOR status", "git --no-optional-locks status",
+	} {
 		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err != nil {
 			t.Errorf("%q: %v", cmd, err)
 		}

@@ -90,21 +90,41 @@ func gitCommitPrefix(prefix []string) bool {
 
 // Locate a possible commit without applying Git options. In particular -C
 // can change the repository, so never authorize it against the caller's cwd.
-func skipGitOptions(args []*syntax.Word) []*syntax.Word {
+func skipGitOptions(args []*syntax.Word) ([]*syntax.Word, bool) {
 	for len(args) > 0 {
 		arg, known := literalShellWord(args[0].Parts)
 		if !known || !strings.HasPrefix(arg, "-") {
 			break
 		}
-		if arg == "--version" || arg == "--help" || arg == "-h" {
-			return nil
-		}
 		args = args[1:]
-		if (arg == "-C" || arg == "-c") && len(args) > 0 {
+		switch arg {
+		case "--version", "-v", "--help", "-h", "--exec-path", "--html-path", "--man-path", "--info-path":
+			return nil, true // These queries never dispatch a subcommand.
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--shallow-file", "--attr-source":
+			if len(args) == 0 {
+				return nil, false
+			}
 			args = args[1:]
+		case "-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects",
+			"--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+			"--no-literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
+			continue
+		default:
+			option, _, attached := strings.Cut(arg, "=")
+			if !attached {
+				return nil, false // Unknown arity: do not guess where the command starts.
+			}
+			switch option {
+			case "--list-cmds":
+				return nil, true
+			case "--exec-path", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source":
+				continue
+			default:
+				return nil, false
+			}
 		}
 	}
-	return args
+	return args, true
 }
 
 func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
@@ -120,7 +140,11 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 			}
 			args := words[1:]
 			if gitCommitPrefix(rule.Prefix) {
-				args = skipGitOptions(args)
+				var ok bool
+				args, ok = skipGitOptions(args)
+				if !ok {
+					return uncertainCommand
+				}
 			}
 			matches := true
 			for i, token := range rule.Prefix[1:] {
