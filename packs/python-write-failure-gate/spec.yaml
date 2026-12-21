@@ -1,0 +1,35 @@
+apiVersion: guardrail.open/v1alpha1
+kind: GuardrailSpec
+metadata:
+  name: python-write-failure-gate
+spec:
+  description: Check that Python handlers report success only after required writes succeed.
+  instructions: >-
+    Review the staged diff and the Python request paths it affects without
+    making the commit. Identify what each success response promises to
+    persist. Inspect the relevant callers, transaction boundaries and
+    exception handlers, including changes inside helpers. Record the base
+    commit and staged diff digest. Reassess if the staged content changes.
+  validForSeconds: 300
+  checks:
+    - id: write-outcome
+      displayName: Write outcome
+      description: Detect a failed write or commit hidden behind a success response.
+      instructions: >-
+        Trace each failure path to the response the caller receives. Check
+        whether the exception propagates, becomes an error response, or is
+        followed by a successful retry or fallback that fulfills the same
+        contract. Logging an exception does not establish success. For
+        best-effort work such as metrics, verify that its failure cannot
+        roll back the required write.
+      criteria:
+        pass: Every affected success path fulfills its write contract, or the staged change affects no such path.
+        block: At least one path reports success after a required write or commit fails without recovery.
+        unknown: No violation is established, but the diff, write contract, transaction outcome or response path cannot be verified.
+      evidenceRequirements:
+        - id: staged-change
+          description: Base commit, staged diff digest, affected paths and observation time, or gaps in that evidence.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
+        - id: failure-path
+          description: Required write, handler location, outcome of the transaction and caller-visible response, or why the path is absent or unclear.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]

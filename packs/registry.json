@@ -24,6 +24,14 @@
       "trustTier": "declarative",
       "description": "Detect deleted, skipped or weakened tests before a git commit",
       "source": "builtin:test-integrity-gate"
+    },
+    {
+      "name": "python-write-failure-gate",
+      "version": "0.1.0",
+      "channels": ["hook"],
+      "trustTier": "declarative",
+      "description": "Detect Python handlers that report success after a required write fails",
+      "source": "builtin:python-write-failure-gate"
     }
   ]
 }
