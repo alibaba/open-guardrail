@@ -9,10 +9,11 @@ import (
 	"time"
 )
 
-// The test-integrity pack assesses the staged change relative to HEAD. Keep
+// Commit packs assess the staged change relative to HEAD. Match the registered
+// prefix, so new commit packs get the same protection regardless of name. Keep
 // repository contents and paths out of the request, issuance ledger and Run.
 func stagedDigest(ctx context.Context, dir string, rule commandRule) (string, error) {
-	if rule.Operation == nil || rule.Name != "test-integrity-gate" {
+	if rule.Operation == nil || !gitCommitPrefix(rule.Prefix) {
 		return "", nil
 	}
 	head, err := gitOutput(dir, "rev-parse", "--revs-only", "HEAD")

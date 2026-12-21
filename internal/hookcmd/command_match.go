@@ -84,6 +84,49 @@ func nestedMatch(script string, rules []commandRule, depth int) string {
 	return matchCommands(file, rules, depth+1)
 }
 
+func gitCommitPrefix(prefix []string) bool {
+	return len(prefix) >= 2 && prefix[0] == "git" && prefix[1] == "commit"
+}
+
+// Locate a possible commit without applying Git options. In particular -C
+// can change the repository, so never authorize it against the caller's cwd.
+func skipGitOptions(args []*syntax.Word) ([]*syntax.Word, bool) {
+	for len(args) > 0 {
+		arg, known := literalShellWord(args[0].Parts)
+		if !known || !strings.HasPrefix(arg, "-") {
+			break
+		}
+		args = args[1:]
+		switch arg {
+		case "--version", "-v", "--help", "-h", "--exec-path", "--html-path", "--man-path", "--info-path":
+			return nil, true // These queries never dispatch a subcommand.
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--shallow-file", "--attr-source":
+			if len(args) == 0 {
+				return nil, false
+			}
+			args = args[1:]
+		case "-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects",
+			"--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+			"--no-literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs":
+			continue
+		default:
+			option, _, attached := strings.Cut(arg, "=")
+			if !attached {
+				return nil, false // Unknown arity: do not guess where the command starts.
+			}
+			switch option {
+			case "--list-cmds":
+				return nil, true
+			case "--exec-path", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source":
+				continue
+			default:
+				return nil, false
+			}
+		}
+	}
+	return args, true
+}
+
 func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 	for len(words) > 0 {
 		name, known := literalShellWord(words[0].Parts)
@@ -95,15 +138,24 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 			if name != rule.Prefix[0] {
 				continue
 			}
+			args := words[1:]
+			if gitCommitPrefix(rule.Prefix) {
+				var ok bool
+				args, ok = skipGitOptions(args)
+				if !ok {
+					return uncertainCommand
+				}
+			}
 			matches := true
 			for i, token := range rule.Prefix[1:] {
-				if i+1 >= len(words) {
+				if i >= len(args) {
 					matches = false
 					break
 				}
-				arg, ok := literalShellWord(words[i+1].Parts)
+				arg, ok := literalShellWord(args[i].Parts)
 				if !ok {
-					return rule.Name
+					// A dynamic token may match. Leave the literal check to directRule.
+					break
 				}
 				if arg != token {
 					matches = false
@@ -111,6 +163,9 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 				}
 			}
 			if matches {
+				if len(args) != len(words)-1 {
+					return uncertainCommand
+				}
 				return rule.Name
 			}
 		}

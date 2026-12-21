@@ -71,6 +71,12 @@ the original working directory within ten minutes. Run
 a digest of the exact command, without saving its arguments or creating a Run.
 Use immutable input identifiers. A digest cannot track changing tags or files.
 
+Direct `hook add` rules for `git commit` require a fresh evaluation after HEAD
+or staged content changes. Only [commit packs](../packs/README.md#what-a-commit-decision-covers)
+bind these automatically. Run the literal command in the intended repository.
+Where a commit rule applies, matching commits with Git global options such
+as `-C` and `-c` require a direct command instead.
+
 Prepare verifies the registration, local Spec and active revision. It returns
 the Run ID, frozen checks, private credential path and an editable submission
 file. Fill in each verdict, summary and applicable observation using actual

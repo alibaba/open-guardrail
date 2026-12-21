@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- [Git commit packs](../packs/README.md#what-a-commit-decision-covers) now
+  check HEAD and the entire Git index on retry. Re-evaluate after changing
+  either. Where a commit rule applies, run `git commit` directly in the
+  intended repository without Git global options. Direct `hook add` rules
+  do not track the index.
+
 - The [native installer](native-install.md) and product website now default to
   the published `v0.1.0-beta.1` release.
 

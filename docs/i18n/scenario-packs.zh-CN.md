@@ -62,6 +62,11 @@ guardrailctl hook check --command 'artifact promote --env staging'
 `guardrailctl hook prepare --request <id> --format json`。检查阶段仅保存命令摘要等请求信息，
 不记录原始参数，也不创建 Run。请明确传入不可变的业务标识，命令摘要不能跟踪可变标签或文件内容。
 
+通过 `hook add` 直接注册 `git commit` 时，HEAD 或暂存内容变化后需自行重新评估。
+[提交场景包](../../packs/README.md#what-a-commit-decision-covers) 会自动核对这两项。
+在提交规则生效的目录中，匹配该规则且带 `-C`、`-c` 等 Git 全局选项的提交会被拦截。
+请先进入目标仓库，再直接运行 `git commit`。
+
 准备阶段核对注册信息、本地 Spec 和生效版本，返回 Run ID、冻结检查要求、私有凭据路径与提交模板。
 按真实观测填写各项判定、摘要与适用证据，执行输出中的提交命令，再用同一服务上的
 `guardrailctl run get <run-id>` 核对结果。重复准备同一个开放中的 Run 会保留已填内容。

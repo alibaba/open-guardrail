@@ -94,26 +94,33 @@ func TestBuiltinPacksMatchRegistry(t *testing.T) {
 	}
 }
 
-func TestTestIntegrityGateIsCommitTemplate(t *testing.T) {
-	sub, err := fs.Sub(builtin.Files, "test-integrity-gate")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := LoadFS(sub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !p.IsTemplate() {
-		t.Fatal("test-integrity-gate must install as a command template")
-	}
-	op := p.Operation()
-	if op.Command != "git commit" || op.Agent != "all" || op.Tool != "" {
-		t.Fatalf("unexpected operation index: %+v", op)
-	}
-	if p.Manifest.Evaluator.Type != "manual" || p.Manifest.Trust.Tier != "declarative" {
-		t.Fatalf("unexpected evaluator or trust tier: %+v %+v", p.Manifest.Evaluator, p.Manifest.Trust)
-	}
-	if len(p.Spec.Spec.Checks) != 1 || p.Spec.Spec.Checks[0].ID != "test-integrity" {
-		t.Fatalf("unexpected checks: %+v", p.Spec.Spec.Checks)
+func TestBuiltinCommitTemplates(t *testing.T) {
+	for _, tc := range []struct{ name, check string }{
+		{"test-integrity-gate", "test-integrity"},
+		{"python-write-failure-gate", "write-outcome"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sub, err := fs.Sub(builtin.Files, tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := LoadFS(sub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !p.IsTemplate() {
+				t.Fatal("pack must install as a command template")
+			}
+			op := p.Operation()
+			if op.Command != "git commit" || op.Agent != "all" || op.Tool != "" {
+				t.Fatalf("unexpected operation index: %+v", op)
+			}
+			if p.Manifest.Evaluator.Type != "manual" || p.Manifest.Trust.Tier != "declarative" {
+				t.Fatalf("unexpected evaluator or trust tier: %+v %+v", p.Manifest.Evaluator, p.Manifest.Trust)
+			}
+			if len(p.Spec.Spec.Checks) != 1 || p.Spec.Spec.Checks[0].ID != tc.check {
+				t.Fatalf("unexpected checks: %+v", p.Spec.Spec.Checks)
+			}
+		})
 	}
 }
