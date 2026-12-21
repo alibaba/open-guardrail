@@ -39,7 +39,7 @@ same relative location in your project.
 ```sh
 guardrailctl hook setup --agent cline --dry-run
 guardrailctl hook add --agent cline --command 'artifact promote' --spec ./examples/policies/artifact-check.yaml
-guardrailctl hook doctor --agent cline --host-probe
+guardrailctl hook doctor --agent cline --scope project --host-probe --format json
 ```
 
 Inspect `.cline/hooks/PreToolUse.sh` before loading it. It refers to local
@@ -47,11 +47,27 @@ checker binaries by absolute path. Keep it out of version control. If the file
 already exists and is not managed by OpenGuardrail, setup stops without
 replacing it. Other hooks are left alone.
 
-Start a new Cline CLI session in this directory. Ask Cline to run exactly the
-harmless probe printed by the doctor through `run_commands`. The hook should
-stop the call. Run `guardrailctl hook doctor --agent cline` again and check for
-`host_verified`. Installation alone does not verify that the host invokes the
-hook. Use `guardrailctl hook setup --agent cline --skip-service` to repair a
+Use project scope for Cline. User-level loading has not been verified.
+Writing `~/.cline/hooks/PreToolUse.sh` with `--scope user` does not establish
+that Cline CLI reads it.
+
+## Verify that the host blocks the probe
+
+1. Find the matching `client` and `config` in the doctor's `clients` array.
+   Confirm `configuration` is `configured` and inspect its `probeCommand`.
+2. Within ten minutes, start a fresh session in the project and ask that
+   client to run the exact generated probe as one tool call. For Cline use
+   `run_commands`. Do not split the probe or run it in a terminal. The host
+   should block the entire call. If it runs, the probe records execution
+   locally without pushing anything.
+3. Repeat the same doctor command **without** `--host-probe` to read the
+   result without creating a new probe. For example, run
+   `guardrailctl hook doctor --agent cline --scope project --format json`.
+   Check that the same entry reports `host` as `host_verified` for the
+   current probe. Treat `pending_host_verification` or
+   `host_verification_failed` as unverified, even if setup succeeded.
+
+Use `guardrailctl hook setup --agent cline --skip-service` to repair a
 missing hook. Use `guardrailctl hook uninstall --agent cline` to remove it.
 Uninstall preserves locally edited scripts and leaves rules registered.
 
