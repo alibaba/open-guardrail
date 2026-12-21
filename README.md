@@ -128,7 +128,7 @@ The same scenario-agnostic policy, evidence, and decision contract powers local 
 | **Jenkins / Argo Rollouts** | Simulated delivery pipeline gates | [Jenkins](integrations/jenkins/README.md) · [Argo Rollouts](integrations/argo/README.md) |
 | **Custom Applications** | Integrate directly over HTTP or CLI | [HTTP API](docs/api.md) · [OpenAPI](api/openapi/openapi.yaml) · [CLI](cmd/guardrailctl/README.md) |
 
-Explore the built-in single-branch push review and artifact promotion examples in the [ScenarioPack registry](packs/registry.json) and [pack guide](packs/README.md).
+Explore test integrity, single-branch push review and artifact promotion in the [ScenarioPack registry](packs/registry.json) and [pack guide](packs/README.md).
 
 See [all integrations](integrations/README.md) for prerequisites and examples.
 

@@ -128,7 +128,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 | **Jenkins / Argo Rollouts** | 用模拟数据体验交付流水线门禁 | [Jenkins](../../integrations/jenkins/README.md) · [Argo Rollouts](../../integrations/argo/README.md) |
 | **接入自有应用** | 通过标准接口或 CLI 集成 | [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
 
-在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看单分支推送评审和制品晋级的内置场景示例。
+在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看测试完整性、单分支推送评审和制品晋级示例。
 
 各集成的适用范围和准备工作见[集成指南](integrations.zh-CN.md)。
 
