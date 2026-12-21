@@ -10,8 +10,7 @@
 ## v0.1.0-beta.1 (2026-12-19)
 
 See the [v0.1.0-beta.1 release notes](releases/v0.1.0-beta.1.md) and
-[upgrade guide](upgrade-beta.1.md). `v0.1.0-beta.1` supersedes the unpublished
-`v0.1.0-alpha.2` candidate.
+[upgrade guide](upgrade-beta.1.md). `v0.1.0-beta.1` supersedes the [`v0.1.0-alpha.2` prerelease](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-alpha.2).
 
 - The [Cline CLI hook](cline-cli.md) now distinguishes invalid tool input
   from commands without authorization in cancellation messages. Rerun

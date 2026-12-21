@@ -1,6 +1,6 @@
 # Install the native preview
 
-Moving from alpha.1 to beta.1? Skip the unpublished alpha.2 candidate.
+You can upgrade directly from alpha.1 to beta.1.
 Read the [beta.1 release notes](releases/v0.1.0-beta.1.md) and
 [upgrade guide](upgrade-beta.1.md) before switching.
 

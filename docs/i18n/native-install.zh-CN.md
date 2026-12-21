@@ -1,6 +1,6 @@
 # 安装原生预览版
 
-从 alpha.1 切换到 beta.1 时，跳过未公开的 alpha.2 候选包。
+可以从 alpha.1 直接升级到 beta.1。
 请先阅读 [beta.1 版本说明](../releases/v0.1.0-beta.1.md)和[升级与验收指南](upgrade-beta.1.zh-CN.md)。
 
 本页介绍当前已发布的 **v0.1.0-beta.1**。服务端、CLI 及随包附带的 `hook`、`pack`、`mcp` 插件可直接在 Linux 或 macOS 运行，无需 Go、Node.js 或 Python；可选 Python 示例需要 Python 3.9+。
