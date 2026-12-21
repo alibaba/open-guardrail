@@ -23,6 +23,7 @@ import (
 
 // Bind the exact input without retaining shell arguments in state or Run history.
 type commandAction struct {
+	StagedDigest    string `json:"stagedDigest,omitempty"`
 	CommandDigest   string `json:"commandDigest"`
 	DirectoryDigest string `json:"directoryDigest"`
 	Client          string `json:"client"`
@@ -135,12 +136,19 @@ func admitCommand(ctx context.Context, o *options, command, cwd string, rule com
 		CommandDigest: localdaemon.Digest([]byte(command)), DirectoryDigest: localdaemon.Digest([]byte(dir)),
 		Client: o.client, Scene: rule.Scene, Revision: rule.Revision, SpecDigest: rule.Digest, Registration: registrationDigest(rule),
 	}
+	a.StagedDigest, err = stagedDigest(ctx, dir, rule)
+	if err != nil {
+		return err
+	}
 	ok, err := commandAllowed(ctx, o, a, rule)
 	reason := ""
 	if errors.Is(err, errServiceChanged) {
 		reason = err.Error() + ". "
-	} else if err != nil || ok {
+	} else if err != nil {
 		return err
+	} else if ok {
+		// Recheck after fetching the authoritative decision and revision.
+		return a.verifyStaged(ctx, dir, rule)
 	}
 	nonce, err := localdaemon.ID()
 	if err != nil {
@@ -217,6 +225,9 @@ func prepareCommand(ctx context.Context, o *options, path, id string, emit func(
 	i := slices.IndexFunc(rules, func(r commandRule) bool { return registrationDigest(r) == a.Registration })
 	if i < 0 {
 		return errors.New("command registration changed; check the command again")
+	}
+	if err := a.verifyStaged(ctx, dir, rules[i]); err != nil {
+		return err
 	}
 	doc, err := commandSpec(rules[i])
 	if err != nil {
