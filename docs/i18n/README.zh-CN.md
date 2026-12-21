@@ -67,6 +67,8 @@ OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与*
 
 ```sh
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
 ```
 
 校验方式、`PATH` 配置以及 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 手动归档下载详见[下载安装](native-install.zh-CN.md)（安装后可用 `guardrailctl --client-version` 离线核对插件版本一致性）。也可以直接用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
@@ -75,18 +77,19 @@ curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 git clone https://github.com/alibaba/open-guardrail.git
 cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
+spec="$PWD/examples/policies/artifact-check.yaml"
 ```
 
 ### 2. 保护你的第一条高危操作（无需模型或外部评估器）
 
-使用一份自然语言 [GuardrailSpec](../../examples/policies/artifact-check.yaml) 直接注册通用命令护栏：
+在同一个终端中进入要试用的 Git 项目。下面的命令会为该项目注册 [示例策略](../../examples/policies/artifact-check.yaml) 并配置本地 Hook。
 
 ```sh
-guardrailctl hook add --command 'artifact promote' --spec ./examples/policies/artifact-check.yaml
+guardrailctl hook add --command 'artifact promote' --spec "$spec"
 guardrailctl hook check --command 'artifact promote --env staging'
 ```
 
-未提交合规证据时，门禁返回 `BLOCKED / DENY` 并附带冻结后的检查要求与一次性 Run 凭据。普通命令零 HTTP 开销直通；修改 Spec 会自动使旧票失效，历史 Run 仍完整保留当时生效的规则。
+首次检查会拦截命令（退出码 2），列出所需证据并打印带请求编号的 `guardrailctl hook prepare` 命令。此时还没有创建 Run，也没有执行制品晋级。在原目录执行打印的命令，才会创建 Run 并返回凭据和提交草稿的文件路径。
 
 如果想零模型体验一次完整闭环（冻结 Run → 提交证据 → `ALLOW`），可运行[无模型文件清理示例](../../examples/cleanup-demo/README.md)或参考[手动完成一次评估](run-walkthrough.zh-CN.md)。
 
@@ -94,7 +97,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 
 - **包裹 MCP Server（`guardrailctl mcp`）** — 为 Cursor / Claude Code / Cline 中的高危 stdio MCP 工具加上参数绑定 `ALLOW` 门禁：
   ```sh
-  guardrailctl mcp --tool promote_artifact --spec ./examples/policies/artifact-check.yaml \
+  guardrailctl mcp --tool promote_artifact --spec "$spec" \
     -- /absolute/path/to/artifact-mcp
   ```
   多工具策略与远端服务配置见 [MCP 代理指南](../../integrations/mcp-proxy/README.md)。
@@ -125,7 +128,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 | **Jenkins / Argo Rollouts** | 用模拟数据体验交付流水线门禁 | [Jenkins](../../integrations/jenkins/README.md) · [Argo Rollouts](../../integrations/argo/README.md) |
 | **接入自有应用** | 通过标准接口或 CLI 集成 | [HTTP API](api.zh-CN.md) · [OpenAPI](../../api/openapi/openapi.yaml) · [CLI](cli.zh-CN.md) |
 
-在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看单分支推送评审和制品晋级的内置场景示例。
+在[场景包清单](../../packs/registry.json)和[场景包指南](../../packs/README.md)中查看测试完整性、单分支推送评审和制品晋级示例。
 
 各集成的适用范围和准备工作见[集成指南](integrations.zh-CN.md)。
 

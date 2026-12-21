@@ -2,7 +2,7 @@
 
 [中文](i18n/upgrade-beta.1.zh-CN.md) · [Release notes](releases/v0.1.0-beta.1.md)
 
-Beta.1 supersedes the unpublished alpha.2 candidate listed in the
+Beta.1 supersedes the published [alpha.2 prerelease](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-alpha.2) listed in the
 [development changelog](release-notes.md). Use the [versioned notes](releases/v0.1.0-beta.1.md)
 for the beta.1 download and installation command. For an existing alpha.1 download,
 follow the [alpha.1 guide](https://github.com/alibaba/open-guardrail/blob/v0.1.0-alpha.1/docs/releases/v0.1.0-alpha.1.md#first-experience). Keep binaries, plugins and documentation together.
