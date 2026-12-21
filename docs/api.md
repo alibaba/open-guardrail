@@ -65,7 +65,8 @@ exposing database or credential details.
 | `GET /api/v1alpha1/runs/{runId}/report` | Run diagnostic report |
 | `GET /api/v1alpha1/runs` | List Runs for the default project's read-only management view |
 | `GET /api/v1alpha1/runs/{runId}` | Inspect one Run from the management view |
-| `POST /api/v1alpha1/scenes/{key}:initialize` | Atomically create Scene, default Policy and Revision 1 |
+| `POST /api/v1alpha1/scenes/{key}:initialize` | Create the Scene and active first Revision. Use `setAsDefault: false` to omit the fallback |
+| `PUT /api/v1alpha1/scenes/{key}/default-policy` | Set or clear the fallback with `policyId` and `expectedDefaultPolicyId`. Both are required and nullable |
 | `DELETE /api/v1alpha1/scenes/{key}` | Soft-delete a Scene; its Policy and Run management views return 404 or omit the records |
 | `GET /api/v1alpha1/scenes/{key}/bindings` | List exact resource bindings with limit/after pagination |
 | `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}` | Idempotently create/replace a binding; optional published Revision pin |

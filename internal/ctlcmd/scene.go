@@ -129,7 +129,7 @@ func applyScene(opts sceneOptions, client *apiClient, out io.Writer) error {
 		return &commandError{kind: exitServerRejected, message: fmt.Sprintf("Scene %q already exists with name %q", opts.key, result.Scene.Name)}
 	}
 	if result.Scene.DefaultPolicyId == nil {
-		return &commandError{kind: exitServerRejected, message: "Scene has no default Policy; initialize it before applying a Spec"}
+		return &commandError{kind: exitServerRejected, message: "Scene has no default Policy; select a Policy ID and use policy draft save"}
 	}
 	policyID := *result.Scene.DefaultPolicyId
 	policyResponse, err := client.generated.GetPolicyWithResponse(ctx, policyID)

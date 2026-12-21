@@ -144,15 +144,17 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, spec.ErrInvalid)
 			return
 		}
-		var in contract.InitializeSceneRequest
+		in := contract.InitializeSceneRequest{SetAsDefault: new(true)}
 		if !s.decodeModel(w, r, &in, 6*specdomain.MaxYAMLBytes+4096) {
 			return
 		}
-		if !validName(in.Name) || !validName(in.DefaultPolicyName) {
+		if !validName(in.Name) || !validName(in.DefaultPolicyName) || in.SetAsDefault == nil {
 			s.modelSpecError(w, r, spec.ErrInvalid)
 			return
 		}
-		result, created, err := s.options.ModelSpecs.InitializeSceneWithPlugins(r.Context(), scope, key, in.Name, in.DefaultPolicyName, in.Yaml, modelKey(r), in.Plugins)
+		result, created, err := s.options.ModelSpecs.InitializeSceneWithOptions(r.Context(), scope, key, in.Name, in.DefaultPolicyName, in.Yaml, modelKey(r), spec.InitializationOptions{
+			Plugins: in.Plugins, SetAsDefault: *in.SetAsDefault,
+		})
 		if err != nil {
 			s.modelSpecError(w, r, err)
 			return
@@ -208,11 +210,17 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(path, "/default-policy") && r.Method == http.MethodPut {
 		sceneKey := strings.TrimSuffix(path, "/default-policy")
-		var in contract.SetDefaultPolicyRequest
-		if !s.decodeModel(w, r, &in, 4096) {
+		// Both keys are required but nullable. An omitted policyId must never clear the fallback.
+		var fields map[string]json.RawMessage
+		if !s.decodeModel(w, r, &fields, 4096) {
 			return
 		}
-		if !modelSceneKey.MatchString(sceneKey) || !modelID.MatchString(in.PolicyId) {
+		var in contract.SetDefaultPolicyRequest
+		if !modelSceneKey.MatchString(sceneKey) || len(fields) != 2 ||
+			json.Unmarshal(fields["policyId"], &in.PolicyId) != nil ||
+			json.Unmarshal(fields["expectedDefaultPolicyId"], &in.ExpectedDefaultPolicyId) != nil ||
+			(in.PolicyId != nil && !modelID.MatchString(*in.PolicyId)) ||
+			(in.ExpectedDefaultPolicyId != nil && !modelID.MatchString(*in.ExpectedDefaultPolicyId)) {
 			s.modelSpecError(w, r, spec.ErrInvalid)
 			return
 		}

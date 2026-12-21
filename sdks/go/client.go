@@ -324,6 +324,8 @@ func (c *Client) DeleteScene(ctx context.Context, key string) error {
 	return err
 }
 
+// SetDefaultPolicy compares the current fallback with ExpectedDefaultPolicyId.
+// A nil PolicyId clears the fallback while preserving every resource binding.
 func (c *Client) SetDefaultPolicy(ctx context.Context, key string, req openapi.SetDefaultPolicyRequest) (*openapi.SceneModel, error) {
 	var out openapi.SceneModel
 	p := fmt.Sprintf("/api/v1alpha1/scenes/%s/default-policy", url.PathEscape(key))

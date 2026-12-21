@@ -17,6 +17,108 @@ import (
 	"github.com/alibaba/open-guardrail/internal/config"
 )
 
+func TestSceneFallbackLifecycle(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.Open(ctx, config.Config{DataDir: t.TempDir(), Database: config.Database{Driver: "sqlite"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	runs := runapp.New(store.Runs()).WithScenePlugins(func(context.Context, runapp.Scope, string) (runapp.ScenePlugins, error) {
+		return runapp.ScenePlugins{}, nil
+	})
+	handler := New(store, Options{Origin: "http://example.com", ModelSpecs: spec.New(store.Specs()), ModelRuns: runs})
+	call := func(method, path, key string, body any, status int, dst any) {
+		t.Helper()
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(method, "http://example.com"+path, bytes.NewReader(data))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Guardrail-CSRF", "1")
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, status, w.Body)
+		}
+		if dst != nil {
+			if err := json.Unmarshal(w.Body.Bytes(), dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const scene = "/api/v1alpha1/scenes/recovery"
+	const fallback = scene + "/default-policy"
+	call("POST", scene+":initialize", "invalid", map[string]any{
+		"name": "Recovery", "defaultPolicyName": "Initial", "yaml": sampleHTTPSpec, "setAsDefault": nil,
+	}, 400, nil)
+	init := map[string]any{"name": "Recovery", "defaultPolicyName": "Initial", "yaml": sampleHTTPSpec, "setAsDefault": false}
+	var created, replay spec.InitializedScene
+	call("POST", scene+":initialize", "init", init, 201, &created)
+	id := created.Policy.ID
+	if id == "" || created.Scene.DefaultPolicyID != nil || created.Policy.ActiveRevisionID == nil ||
+		*created.Policy.ActiveRevisionID != created.Revision.ID || created.Revision.Status != "PUBLISHED" {
+		t.Fatal("expected an active first revision without a Scene fallback")
+	}
+	call("POST", scene+":initialize", "init", init, 200, &replay)
+	if replay.Policy.ID != id || replay.Scene.DefaultPolicyID != nil {
+		t.Fatal("retry changed initial Policy or fallback")
+	}
+	init["setAsDefault"] = true
+	call("POST", scene+":initialize", "init", init, 409, nil)
+	call("POST", scene+":initialize", "other", init, 409, nil)
+	check := func(resourceID, want string) {
+		t.Helper()
+		var result runapp.CheckActionResult
+		call("POST", "/runtime/v1alpha1/actions:check", "", map[string]any{
+			"sceneKey": "recovery", "businessId": "release-" + resourceID,
+			"resources": []map[string]string{{"kind": "application", "id": resourceID}},
+			"changeSet": map[string]string{"applicationId": resourceID},
+		}, 200, &result)
+		if result.Outcome != want {
+			t.Fatalf("resource %s: got %s, want %s", resourceID, result.Outcome, want)
+		}
+		if want == "NOT_ENABLED" {
+			if result.Run != nil || result.SubmissionCredential != nil || result.Replayed {
+				t.Fatal("disabled check returned an assessment")
+			}
+		} else if result.Run == nil || result.Run.PolicyID != id {
+			t.Fatal("wrong Policy selected")
+		}
+	}
+	check("7", "NOT_ENABLED")
+	call("PUT", scene+"/bindings/application/7", "", map[string]string{"policyId": id}, 200, nil)
+	check("7", "NEED_EVIDENCE")
+	check("8", "NOT_ENABLED")
+	restore := map[string]any{"policyId": id, "expectedDefaultPolicyId": nil}
+	call("PUT", fallback, "", restore, 200, nil)
+	check("8", "NEED_EVIDENCE")
+	for _, invalid := range []map[string]any{
+		{"expectedDefaultPolicyId": id}, {"policyId": nil},
+		{"policyId": "", "expectedDefaultPolicyId": id},
+		{"policyId": nil, "expectedDefaultPolicyId": id, "extra": true},
+	} {
+		call("PUT", fallback, "", invalid, 400, nil)
+	}
+	clearDefault := map[string]any{"policyId": nil, "expectedDefaultPolicyId": id}
+	call("PUT", fallback, "", map[string]any{"policyId": nil, "expectedDefaultPolicyId": "stale"}, 409, nil)
+	var cleared spec.SceneModel
+	call("PUT", fallback, "", clearDefault, 200, &cleared)
+	if cleared.DefaultPolicyID != nil {
+		t.Fatal("cleared Scene still has a fallback")
+	}
+	call("PUT", fallback, "", clearDefault, 409, nil)
+	call("POST", scene+":initialize", "after-clear", init, 409, nil)
+	check("7", "NEED_EVIDENCE")
+	check("8", "NOT_ENABLED")
+	call("PUT", fallback, "", restore, 200, nil)
+	check("8", "NEED_EVIDENCE")
+}
+
 func TestActionCheckHTTPConfigurationAndCredentialReplay(t *testing.T) {
 	ctx := context.Background()
 	store, err := storage.Open(ctx, config.Config{DataDir: t.TempDir(), Database: config.Database{Driver: "sqlite"}})

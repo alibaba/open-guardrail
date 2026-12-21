@@ -33,7 +33,7 @@ func TestPluginLookupUsesProjectAndScene(t *testing.T) {
 		"empty":  {},
 		"plain":  nil,
 	} {
-		if _, _, err := spec.New(store.Specs()).InitializeSceneWithPlugins(ctx, scope, key, key, "default", string(yaml), key, plugins); err != nil {
+		if _, _, err := spec.New(store.Specs()).InitializeSceneWithOptions(ctx, scope, key, key, "default", string(yaml), key, spec.InitializationOptions{Plugins: plugins, SetAsDefault: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

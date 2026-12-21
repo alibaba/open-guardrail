@@ -40,6 +40,12 @@ function page() {
       let status = 200, data;
       if (url === "/api/v1alpha1/scenes") data = [scene];
       else if (url === "/api/v1alpha1/scenes/recovery") data = scene;
+      else if (url === "/api/v1alpha1/scenes/recovery/default-policy") {
+        const body = JSON.parse(opts.body);
+        if (body.expectedDefaultPolicyId !== (scene.defaultPolicyId ?? null)) status = 409;
+        else scene.defaultPolicyId = body.policyId;
+        data = scene;
+      }
       else if (url === "/api/v1alpha1/scenes/recovery/policies" && opts.method==="GET") data = [policy,...(state.policies||[])];
       else if (url === "/api/v1alpha1/scenes/recovery/policies" && opts.method==="POST") { data={...policy,id:"pol_2",name:JSON.parse(opts.body).name,activeRevisionId:null};state.policies=[data];status=201;}
       else if (url === "/api/v1alpha1/policies/pol_2") data=state.policies[0];
@@ -86,19 +92,40 @@ function restartEditor(p) {
 
 test("initialization retries reuse the key only for the same target and body", async () => {
   const p = page(); p.ctx.window.SpecUI.init(); await settle();
-  const form = p.elements.get("scene-create-form"), keys = [];
+  const form = p.elements.get("scene-create-form"), keys = [], defaults = [];
   const fetch = p.ctx.fetch;
   p.ctx.fetch = async (url, opts) => {
     if (!url.endsWith(":initialize")) return fetch(url, opts);
+    defaults.push(JSON.parse(opts.body).setAsDefault);
     keys.push(opts.headers["Idempotency-Key"]);
     throw Error("response lost");
   };
-  for (const [key, yaml] of [["a", "one"], ["a", "one"], ["a", "two"], ["b", "two"]]) {
+  for (const [key, yaml, checked] of [["a", "one", true], ["a", "one", true], ["a", "two", true], ["b", "two", true], ["b", "two", false]]) {
     form.values = {key, name: "Example", defaultPolicyName: "default", yaml};
+    if (checked) form.values.setAsDefault = "true";
     await form.handlers.submit({currentTarget: form, preventDefault() {}});
   }
   assert.ok(keys[0]); assert.equal(keys[0], keys[1]);
-  assert.equal(new Set(keys).size, 3);
+  assert.deepEqual(defaults, [true, true, true, true, false]);
+  assert.equal(new Set(keys).size, 4);
+});
+
+test("clearing and restoring the fallback preserves the selected Policy", async () => {
+  const p = page();
+  p.state.policy.activeRevisionId = "rev_1";
+  p.state.history = [{id: "rev_1", revisionNumber: 1, policyId: "pol_1", yaml: "published", publishedAt: 1, publishedBy: "admin", digest: "abc"}];
+  await p.ctx.window.SpecUI.init();
+  const button = p.elements.get("change-scene-default");
+  assert.equal(button.textContent, "clearDefault");
+  await button.handlers.click();
+  assert.equal(p.state.scene.defaultPolicyId, null);
+  await p.ctx.window.SpecUI.init();
+  assert.equal(p.elements.get("scene-default-name").textContent, "defaultNotSet");
+  assert.equal(p.elements.get("policy-select").value, "pol_1");
+  assert.equal(button.textContent, "useSelectedDefault");
+  assert.equal(button.disabled, false);
+  await button.handlers.click();
+  assert.equal(p.state.scene.defaultPolicyId, "pol_1");
 });
 
 test("lost publication response replays the original operation", async () => {
@@ -422,7 +449,13 @@ async function routedPage() {
   const p = page();
   p.ctx.URLSearchParams = URLSearchParams;
   const create = p.ctx.document.createElement;
-  p.ctx.document.createElement = () => ({...create(), append() {}});
+  p.ctx.document.createElement = () => ({...create(), isConnected: true, append(child) { this.children.push(child); }});
+  p.ctx.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.callback([{target, isIntersecting: true}]); }
+    unobserve() {}
+    disconnect() {}
+  };
   for (const el of p.elements.values()) {
     el.setAttribute = () => {};
     el.classList = {toggle() {}};
@@ -455,6 +488,17 @@ test("audit links preserve question marks and subsequent filters", async () => {
   p.route("audit?resourceId=report?rev=2&actorId=alice");
   assert.equal(filters.get("resourceId"), "report?rev=2");
   assert.equal(filters.get("actorId"), "alice");
+});
+
+test("scene list displays a default name or an unset label without a coverage column", async () => {
+  const p = await routedPage();
+  p.ctx.window.ConsoleUI.setScenes([p.state.scene, {name: "Other", key: "other"}]);
+  await settle();
+  const [first, second] = p.elements.get("scene-rows").children;
+  assert.equal(first.children.length, 4);
+  assert.equal(first.children[2].children[0].textContent, "default");
+  assert.equal(second.children[2].children[0].textContent, "defaultNotSet");
+  assert.match(html, /<input type="checkbox" name="setAsDefault" value="true" checked/);
 });
 
 test("leaving a pending scene does not reopen it over Runs", async () => {

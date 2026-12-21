@@ -36,8 +36,12 @@ func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.EscapedPath())
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost || r.Method == http.MethodPut {
-			var input struct{ YAML string }
+		var input struct {
+			YAML         string
+			SetAsDefault *bool `json:"setAsDefault"`
+		}
+		switch r.URL.Path {
+		case "/api/v1alpha1/scenes/test:initialize", "/api/v1alpha1/policies/policy-1/draft", "/api/v1alpha1/policies/policy-1/draft:publish":
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.YAML != yaml {
 				t.Errorf("%s: expected complete 1 MiB YAML, got %d bytes, err=%v", r.URL.Path, len(input.YAML), err)
 			}
@@ -46,8 +50,18 @@ func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 		case "/api/v1alpha1/meta/capabilities":
 			w.Write([]byte(`{"apiVersions":["v1alpha1"],"cli":{"minimumVersion":"0.0.1","maximumVersionExclusive":"99.0.0"}}`))
 		case "/api/v1alpha1/scenes/test:initialize":
+			if input.SetAsDefault == nil || *input.SetAsDefault {
+				t.Error("expected explicit setAsDefault=false")
+			}
 			w.WriteHeader(http.StatusCreated)
 			w.Write([]byte(`{"scene":{"key":"test"},"revision":{"id":"rev-1"}}`))
+		case "/api/v1alpha1/scenes/test/default-policy":
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || r.Method != "PUT" ||
+				string(body["policyId"]) != "null" || string(body["expectedDefaultPolicyId"]) != `"policy-1"` {
+				t.Error("expected explicit clear with the current Policy ID")
+			}
+			w.Write([]byte(`{"key":"test"}`))
 		case "/api/v1alpha1/policies/policy-1/draft":
 			w.Write([]byte(`{"id":"draft-1"}`))
 		case "/api/v1alpha1/policies/policy-1/draft:publish":
@@ -65,7 +79,8 @@ func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"--server", server.URL, "-f", "json", "scene", "create", "--key", "test", "--name", "Test", "--spec", spec},
+		{"--server", server.URL, "-f", "json", "scene", "create", "--key", "test", "--name", "Test", "--spec", spec, "--set-as-default=false"},
+		{"--server", server.URL, "-f", "json", "scene", "clear-default-policy", "test", "--expected-default", "policy-1"},
 		{"--server", server.URL, "-f", "json", "policy", "draft", "save", "policy-1", "--spec", spec},
 		{"--server", server.URL, "-f", "json", "policy", "draft", "publish", "policy-1", "--spec", spec},
 	} {
@@ -77,7 +92,7 @@ func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 			t.Fatalf("invalid JSON: %s", out.String())
 		}
 	}
-	for _, want := range []string{"POST /api/v1alpha1/scenes/test:initialize", "PUT /api/v1alpha1/policies/policy-1/draft", "POST /api/v1alpha1/policies/policy-1/draft:publish"} {
+	for _, want := range []string{"POST /api/v1alpha1/scenes/test:initialize", "PUT /api/v1alpha1/scenes/test/default-policy", "PUT /api/v1alpha1/policies/policy-1/draft", "POST /api/v1alpha1/policies/policy-1/draft:publish"} {
 		if !strings.Contains(strings.Join(calls, "\n"), want) {
 			t.Fatalf("missing %s in calls=%v", want, calls)
 		}

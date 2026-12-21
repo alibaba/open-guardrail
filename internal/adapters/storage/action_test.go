@@ -42,9 +42,9 @@ func TestActionChecksPersistentGenerations(t *testing.T) {
 			}
 			scope := runapp.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "actor"}
 			rules := []resource.Reference{{Kind: "application", ID: "7"}}
-			if _, _, err := spec.New(store.Specs()).InitializeSceneWithPlugins(ctx,
+			if _, _, err := spec.New(store.Specs()).InitializeScene(ctx,
 				spec.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "actor", Unrestricted: true},
-				"recovery", "Recovery", "default", sampleSpec, "init", nil); err != nil {
+				"recovery", "Recovery", "default", sampleSpec, "init"); err != nil {
 				t.Fatal(err)
 			}
 			lookup := func(ctx context.Context, scope runapp.Scope, scene string) (runapp.ScenePlugins, error) {
@@ -115,11 +115,11 @@ func TestActionChecksPersistentGenerations(t *testing.T) {
 				t.Fatalf("reserved key: %v", err)
 			}
 			// A missing fallback disables even a cached ALLOW.
-			if _, err := store.db.ExecContext(ctx, "UPDATE scene SET default_policy_id=NULL WHERE scene_key=$1", input.SceneKey); err != nil {
-				t.Fatal(err)
-			}
 			specScope := spec.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "actor", Unrestricted: true}
 			defaultID := first.Run.PolicyID
+			if _, err := spec.New(store.Specs()).SetDefaultPolicy(ctx, specScope, input.SceneKey, nil, &defaultID); err != nil {
+				t.Fatal(err)
+			}
 			disabled, err := service.CheckAction(ctx, scope, input)
 			if err != nil || disabled.Outcome != "NOT_ENABLED" || disabled.Run != nil {
 				t.Fatalf("cleared default must disable cached allow: %+v %v", disabled, err)

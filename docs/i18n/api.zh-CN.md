@@ -51,7 +51,8 @@ CLI 也接受 `OPEN_GUARDRAIL_URL` 和 `OPEN_GUARDRAIL_TOKEN`。它使用根据�
 | `GET /api/v1alpha1/runs/{runId}/report` | Run 诊断报告 |
 | `GET /api/v1alpha1/runs` | 为调用方的只读管理视图列出 Run |
 | `GET /api/v1alpha1/runs/{runId}` | 在管理视图检查单个 Run |
-| `POST /api/v1alpha1/scenes/{key}:initialize` | 原子创建 Scene、默认 Policy 和修订 1 |
+| `POST /api/v1alpha1/scenes/{key}:initialize` | 创建场景并激活首个修订，传 `setAsDefault: false` 可不设置默认策略 |
+| `PUT /api/v1alpha1/scenes/{key}/default-policy` | 设置或清空默认策略，`policyId` 和 `expectedDefaultPolicyId` 均须提供，值可为 null |
 | `DELETE /api/v1alpha1/scenes/{key}` | 软删除 Scene；关联 Policy 与 Run 从管理视图隐藏，详情返回 404 |
 | `GET /api/v1alpha1/scenes/{key}/bindings` | 使用 limit / after 分页列出精确资源绑定 |
 | `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}` | 幂等创建或替换绑定，可固定到已发布修订 |
