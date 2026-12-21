@@ -22,6 +22,13 @@ The [baseline ADR](adr/0001-product-baseline.md) records the original design.
    supported import/export interfaces alongside their user guides and CLI paths.
 6. **Argo CD.** Implement and validate a sync hook. The existing Argo Rollouts
    example uses an Analysis Job with synthetic observations.
+7. **Multi-agent channel adapters.** Expand non-destructive local hook and host
+   plugin coverage across additional coding agents (such as Cursor, Windsurf,
+   and other IDE/CLI hosts) with zero-HTTP pass-through for ordinary commands
+   and fail-closed handling on malformed payloads.
+8. **Pluggable evaluator contract & ScenarioPack ecosystem.** Publish a stable,
+   model-agnostic process-external evaluator input/output contract alongside
+   community semantic rule packs and live-state verification recipes.
 
 ## Conformance for each capability
 

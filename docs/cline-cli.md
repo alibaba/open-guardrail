@@ -6,6 +6,29 @@ a separate interface. The default `--agent all` still manages the two JSON
 clients, Claude Code and Codex. It does not create executable Cline scripts. Once opted in, Cline checks
 direct rules registered for either `cline` or `all`.
 
+## Upgrade existing hooks before adding a Cline rule
+
+Claude Code and Codex hooks can share the command registry with Cline.
+Older checkers reject a registry containing an `agent: "cline"` rule with
+`invalid command registration`. If the original checker executable is
+removed, an existing hook can select its pinned fallback and block even
+unrelated commands.
+
+Upgrade `guardrailctl-hook` first. Refresh each installed client in its
+original scope so its hook points to the upgraded checker and fallback.
+For example, for a project with Codex already configured, run:
+
+```sh
+guardrailctl hook setup --agent codex --scope project --skip-service
+guardrailctl hook doctor --agent codex --scope project --host-probe --format json
+```
+
+Review and trust the refreshed hook in Codex `/hooks` before testing.
+For Claude Code, substitute `claude-code` for `codex`. Use `--scope user`
+only when refreshing an existing user-level installation of those clients.
+Verify each client separately with the probe procedure below before
+registering the first Cline rule.
+
 ## Set up a project
 
 From the project root, with the native tools on your PATH, preview the file
@@ -57,6 +80,11 @@ probe above. An older script or checker still gives the generic message.
 Malformed command payloads, conflicting command fields, duplicate JSON keys
 and events larger than 256 KiB are rejected. Other tools can omit input.
 Ordinary unmatched commands require no service request.
+
+The 256 KiB limit covers the entire stdin event, including session metadata
+and any compatibility fields. Even a short command can exceed the limit if
+the host includes enough metadata. The hook cancels the call in that case.
+Check the serialized event size locally without logging its contents.
 
 This adapter handles direct command rules. Installing a Cline hook does not
 add Cline to ScenarioPacks that specify other clients. Existing client filters
