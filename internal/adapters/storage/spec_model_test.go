@@ -15,6 +15,41 @@ func TestPolicyLifecycleTransactions(t *testing.T) {
 	}
 }
 
+func TestConcurrentClearSceneDefault(t *testing.T) {
+	for _, backend := range registeredDrivers() {
+		t.Run(backend.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := spec.New(identityStore(t, backend.name).Specs())
+			scope := spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "admin"}
+			initial, _, err := repo.InitializeScene(ctx, scope, "recovery", "Recovery", "default", sampleSpec, "init")
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			for range 2 {
+				go func() {
+					<-start
+					_, err := repo.SetDefaultPolicy(ctx, scope, "recovery", nil, &initial.Policy.ID)
+					results <- err
+				}()
+			}
+			close(start)
+			first, second := <-results, <-results
+			if first != nil {
+				first, second = second, first
+			}
+			if first != nil || !errors.Is(second, spec.ErrConflict) {
+				t.Fatalf("expected one clear and one stale write, got %v and %v", first, second)
+			}
+			replay, created, err := repo.InitializeScene(ctx, scope, "recovery", "Recovery", "default", sampleSpec, "init")
+			if err != nil || created || replay.Scene.DefaultPolicyID != nil || replay.Policy.ID != initial.Policy.ID {
+				t.Fatalf("replay after clear: %+v created=%v err=%v", replay, created, err)
+			}
+		})
+	}
+}
+
 func TestDraftPublicationChecksReviewedContentAndRetryIdentity(t *testing.T) {
 	for _, backend := range registeredDrivers() {
 		t.Run(backend.name, func(t *testing.T) {
@@ -120,11 +155,11 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if err != nil || activated.ActiveRevisionID == nil || *activated.ActiveRevisionID != direct.ID {
 		t.Fatalf("activate=%+v err=%v", activated, err)
 	}
-	scene, err := repo.SetDefaultPolicy(ctx, scope, "recovery", alternate.ID, &initialized.Policy.ID)
+	scene, err := repo.SetDefaultPolicy(ctx, scope, "recovery", &alternate.ID, &initialized.Policy.ID)
 	if err != nil || scene.DefaultPolicyID == nil || *scene.DefaultPolicyID != alternate.ID {
 		t.Fatalf("default=%+v err=%v", scene, err)
 	}
-	if _, err := repo.SetDefaultPolicy(ctx, scope, "recovery", initialized.Policy.ID, &initialized.Policy.ID); !errors.Is(err, spec.ErrConflict) {
+	if _, err := repo.SetDefaultPolicy(ctx, scope, "recovery", &initialized.Policy.ID, &initialized.Policy.ID); !errors.Is(err, spec.ErrConflict) {
 		t.Fatalf("stale default update: %v", err)
 	}
 	suspended, err := repo.SavePolicyDraft(ctx, scope, initialized.Policy.ID, sampleSpec)

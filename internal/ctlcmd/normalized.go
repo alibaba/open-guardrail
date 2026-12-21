@@ -399,7 +399,7 @@ func printCommandHelp(args []string, out io.Writer) error {
 	usage := "Usage: guardrailctl " + strings.Join(path, " ")
 	switch strings.Join(path, " ") {
 	case "scene":
-		usage += " list|get|create"
+		usage += " list|get|create|clear-default-policy"
 	case "policy":
 		usage += " list|get|draft|revision"
 	case "binding":

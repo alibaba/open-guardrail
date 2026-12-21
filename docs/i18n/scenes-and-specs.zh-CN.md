@@ -28,9 +28,24 @@ guardrailctl scene create --key recovery --name Recovery \
   --spec ./examples/policies/recovery.yaml
 ```
 
-创建 Scene 时会校验 YAML，并原子创建 Scene、默认 Policy、修订 1 及其激活记录。修改已有 Policy 时先用 `policy draft save` 保存草稿，再用 `policy draft publish` 发布，最后用 `policy revision activate <policyId> <revisionId>` 激活返回的修订 ID。
+创建 Scene 时会校验 YAML，并在同一事务中创建 Scene、初始 Policy、修订 1 及其激活记录。修改已有 Policy 时先用 `policy draft save` 保存草稿，再用 `policy draft publish` 发布，最后用 `policy revision activate <policyId> <revisionId>` 激活返回的修订 ID。
 
 API 客户端也可以调用 `POST /api/v1alpha1/scenes/{key}:initialize`，提供 `name`、`defaultPolicyName`、`yaml` 和 `Idempotency-Key`。相同键和请求返回原有资源；请求内容发生变化，或 Scene 已通过另一请求初始化时，返回冲突。
+
+### 仅对已绑定资源启用护栏
+
+创建场景时，在管理台取消勾选“将初始策略设为场景默认策略”，或在 `guardrailctl scene create` 命令中加上
+`--set-as-default=false`。初始化接口对应的参数为 `"setAsDefault": false`。
+初始策略仍会发布并激活。未命中任何绑定且没有默认策略时，`CheckAction` 返回
+`NOT_ENABLED`，不创建 Run。省略该参数时，初始策略会成为场景默认策略。
+
+已有场景可在管理台清空默认策略，或先读取当前默认策略 ID，再执行
+`guardrailctl scene clear-default-policy recovery --expected-default pol_123`。
+也可以调用 `PUT /api/v1alpha1/scenes/recovery/default-policy`，传入
+`{"policyId":null,"expectedDefaultPolicyId":"pol_123"}`。恢复默认策略时传入
+`{"policyId":"pol_123","expectedDefaultPolicyId":null}`。两个字段均须显式提供。
+只有场景管理员可以修改默认策略，期望旧值不匹配时返回 HTTP 409。
+清空操作保留已有绑定和历史 Run，场景不能再次初始化。
 
 ## 场景创建者
 
@@ -56,7 +71,7 @@ Policy 响应包含元数据和激活修订指针。通过 `GET /api/v1alpha1/po
 - `POST /api/v1alpha1/policies/{policyId}/draft:publish`：携带 `Idempotency-Key`，发送 `{"yaml":"<reviewed Draft YAML>"}`，校验并发布这份精确草稿。即使草稿后来变化，精确重试仍返回原有修订；相同键配合不同 YAML 会冲突。
 - `POST /api/v1alpha1/policies/{policyId}/revisions`：携带 `Idempotency-Key`，直接发布完整 YAML。
 - `PUT /api/v1alpha1/policies/{policyId}/active-revision`：使用 `expectedActiveRevisionId` 进行比较并交换，激活修订。
-- `PUT /api/v1alpha1/scenes/{key}/default-policy`：使用 `expectedDefaultPolicyId` 选择激活 Policy。
+- `PUT /api/v1alpha1/scenes/{key}/default-policy` 使用 `expectedDefaultPolicyId` 校验旧值并设置或清空默认策略。
 - `PATCH /api/v1alpha1/scenes/{key}`：单独传入 `name` 可修改场景名称，场景 key 不变；`name` 不能与 `runTtlSeconds` 或 `plugins` 同时传入。修改 `runTtlSeconds` 仅影响未来 Run。
 
 Policy 可以归档和恢复，但归档前必须先更换默认策略并移除指向该策略的所有资源绑定。已发布修订和已有 Run 保持不变。归档策略不能编辑、发布、激活或用于创建 Run；其中已有草稿仍可读取。归档不删除或发布草稿；恢复 Policy 后，可以继续编辑和发布同一份草稿。

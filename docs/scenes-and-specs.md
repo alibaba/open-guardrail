@@ -40,15 +40,32 @@ guardrailctl scene create --key recovery --name Recovery \
 ```
 
 Scene creation validates the YAML and atomically creates the Scene,
-default Policy, Revision 1 and activation. Update an existing Policy with
+initial Policy, Revision 1 and activation. Update an existing Policy with
 `guardrailctl policy draft save`, then publish it with
 `guardrailctl policy draft publish`, then activate the returned Revision ID with
 `guardrailctl policy revision activate <policyId> <revisionId>`.
 
 API clients can call `POST /api/v1alpha1/scenes/{key}:initialize` with
 `name`, `defaultPolicyName`, `yaml` and `Idempotency-Key`. The same key and request
-return the original resources; a changed request or a separately initialized
+return the original resources. A changed request or a separately initialized
 Scene returns a conflict.
+
+### Enable checks only for bound resources
+
+In the console, uncheck **Use the initial Policy as the scene default**.
+For the CLI, pass `--set-as-default=false` to `guardrailctl scene create`, or send `"setAsDefault": false` via the API
+when initializing a Scene. The first Policy is published and active immediately.
+Without a default, [action checks](action-checks.md) return `NOT_ENABLED` without creating
+a Run when no resource group matches. Omit the option to use the initial Policy as the default.
+
+To clear an existing default, read the Scene and use its current Policy ID in
+`guardrailctl scene clear-default-policy recovery --expected-default pol_123`.
+The equivalent request is `PUT /api/v1alpha1/scenes/recovery/default-policy` with
+`{"policyId":null,"expectedDefaultPolicyId":"pol_123"}`. To restore it, send
+`{"policyId":"pol_123","expectedDefaultPolicyId":null}`. Both keys are required.
+Only a Scene administrator can change the fallback. A stale expected value returns
+HTTP 409. Existing bindings and Run history remain intact. Clearing the default
+does not allow a second initialization.
 
 ## Scene creator
 
@@ -106,7 +123,7 @@ management lookup by Revision ID can read either state. See the
 - `POST /api/v1alpha1/policies/{policyId}/draft:publish`: send `{"yaml":"<reviewed Draft YAML>"}` with `Idempotency-Key` to validate and publish that exact Draft. An exact retry returns its original Revision even if the Draft has since changed; reusing the key with different YAML conflicts.
 - `POST /api/v1alpha1/policies/{policyId}/revisions`: publish complete YAML directly with `Idempotency-Key`.
 - `PUT /api/v1alpha1/policies/{policyId}/active-revision`: activate a Revision using `expectedActiveRevisionId` for compare-and-swap.
-- `PUT /api/v1alpha1/scenes/{key}/default-policy`: select an active Policy with `expectedDefaultPolicyId`.
+- `PUT /api/v1alpha1/scenes/{key}/default-policy` selects or clears the default using `expectedDefaultPolicyId`.
 - `PATCH /api/v1alpha1/scenes/{key}`: send `name` alone to rename the Scene without changing its key; do not combine `name` with `runTtlSeconds` or `plugins`. Changes to `runTtlSeconds` affect future Runs only.
 
 A Policy can be archived and restored, but the default Policy must be changed

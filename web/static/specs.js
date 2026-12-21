@@ -40,6 +40,16 @@
   }
   function buttons() {
     el("spec-controls").disabled = busy;
+    const fallback = scene?.defaultPolicyId;
+    const label = el("scene-default-name");
+    if (fallback) {
+      label.removeAttribute("data-i18n");
+      const name = policies.find(item => item.id === fallback)?.name;
+      label.textContent = name ? name + " (" + fallback + ")" : fallback;
+    } else setText(label, "defaultNotSet");
+    const changeDefault = el("change-scene-default");
+    setText(changeDefault, fallback ? "clearDefault" : "useSelectedDefault");
+    changeDefault.disabled = busy || !scene || (!fallback && !policy?.activeRevisionId);
     el("revisions-next").disabled = busy || revisionNext === null;
     el("revisions-previous").disabled = busy || revisionPrevious.length === 0;
     window.ConsoleUI?.setBusy(busy);
@@ -155,7 +165,8 @@
     if (current !== generation) return;
     policies = available.filter(item => item.lifecycleState === "ACTIVE");
     const preferred = selectedPolicyID || (scene?.key === key ? policy?.id : null);
-    const policyID = policies.some(item => item.id === preferred) ? preferred : loaded.defaultPolicyId;
+    const policyID = policies.some(item => item.id === preferred) ? preferred :
+      loaded.defaultPolicyId || policies.find(item => item.activeRevisionId)?.id || policies[0]?.id;
     function selectPolicy() {
       el("policy-select").replaceChildren(...policies.map(item => option(item.id, item.name)));
       el("policy-select").value = policyID || "";
@@ -236,6 +247,10 @@
   }
 
   window.SpecUI = {
+    async policyName(id) {
+      const result = await request("/api/v1alpha1/policies/" + encodeURIComponent(id));
+      return result.name;
+    },
     leave: cancelNavigation,
     open(key, fromSelector = false) {
       cancelNavigation();
@@ -277,7 +292,7 @@
     if (specTooLarge(data.yaml)) { notice("specTooLarge"); return; }
     return action(async current => {
       const url = "/api/v1alpha1/scenes/" + encodeURIComponent(data.key) + ":initialize";
-      const body = {name: data.name, defaultPolicyName: data.defaultPolicyName, yaml: data.yaml};
+      const body = {name: data.name, defaultPolicyName: data.defaultPolicyName, yaml: data.yaml, setAsDefault: data.setAsDefault === "true"};
       initialization = operation(initialization, url, body);
       const created = await request(url, "POST", body, initialization.key);
       if (current !== generation) return;
@@ -285,6 +300,21 @@
       el("scene-create-form").reset();
       await reload(current, created.scene.key);
       if (current === generation) { window.ConsoleUI?.created(created.scene.key); notice("sceneCreated"); }
+    });
+  });
+  el("change-scene-default").addEventListener("click", () => {
+    if (!scene || busy) return;
+    const expectedDefaultPolicyId = scene.defaultPolicyId ?? null;
+    if (!expectedDefaultPolicyId && !policy?.activeRevisionId) return;
+    if (!window.confirm(t(expectedDefaultPolicyId ? "confirmClearDefault" : "confirmUseDefault"))) return;
+    return action(async current => {
+      const updated = await request("/api/v1alpha1/scenes/" + encodeURIComponent(scene.key) + "/default-policy", "PUT", {
+        policyId: expectedDefaultPolicyId ? null : policy.id, expectedDefaultPolicyId,
+      });
+      if (current !== generation) return;
+      scene = updated;
+      window.ConsoleUI?.updateScene(scene);
+      notice("defaultUpdated");
     });
   });
   el("policy-select").addEventListener("change", () => {

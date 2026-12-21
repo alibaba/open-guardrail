@@ -33,10 +33,15 @@ type PublicationInput struct {
 }
 
 type InitializationInput struct {
-	Plugins                                               *resource.Plugins
+	InitializationOptions
 	SceneKey, SceneName, PolicyName, YAML, IdempotencyKey string
 	CanonicalJSON, SpecDigest, RequestDigest              string
 	Now                                                   func() int64
+}
+
+type InitializationOptions struct {
+	Plugins      *resource.Plugins
+	SetAsDefault bool
 }
 
 type PublicationOptions struct {
@@ -78,14 +83,14 @@ func (s *Service) PublishPolicyRevisionWithOptions(ctx context.Context, scope Sc
 }
 
 func (s *Service) InitializeScene(ctx context.Context, scope Scope, sceneKey, sceneName, policyName, yaml, key string) (InitializedScene, bool, error) {
-	return s.InitializeSceneWithPlugins(ctx, scope, sceneKey, sceneName, policyName, yaml, key, nil)
+	return s.InitializeSceneWithOptions(ctx, scope, sceneKey, sceneName, policyName, yaml, key, InitializationOptions{SetAsDefault: true})
 }
 
-func (s *Service) InitializeSceneWithPlugins(ctx context.Context, scope Scope, sceneKey, sceneName, policyName, yaml, key string, plugins *resource.Plugins) (InitializedScene, bool, error) {
+func (s *Service) InitializeSceneWithOptions(ctx context.Context, scope Scope, sceneKey, sceneName, policyName, yaml, key string, options InitializationOptions) (InitializedScene, bool, error) {
 	if !ValidActorID(scope.ActorID) {
 		return InitializedScene{}, false, ErrInvalid
 	}
-	if !plugins.Valid() {
+	if !options.Plugins.Valid() {
 		return InitializedScene{}, false, ErrInvalid
 	}
 	canonical, digest, err := specdomain.Validate(yaml)
@@ -93,14 +98,17 @@ func (s *Service) InitializeSceneWithPlugins(ctx context.Context, scope Scope, s
 		return InitializedScene{}, false, err
 	}
 	request := sceneKey + "\n" + sceneName + "\n" + policyName + "\n" + canonical
-	if plugins != nil {
-		encoded, _ := json.Marshal(plugins)
+	if !options.SetAsDefault {
+		request += "\nsetAsDefault=false"
+	}
+	if options.Plugins != nil {
+		encoded, _ := json.Marshal(options.Plugins)
 		request += "\nplugins\n" + string(encoded)
 	}
 	return s.repository.CommitSceneInitialization(ctx, scope, InitializationInput{
 		SceneKey: sceneKey, SceneName: sceneName, PolicyName: policyName, YAML: yaml, IdempotencyKey: key,
 		CanonicalJSON: canonical, SpecDigest: digest,
-		Plugins: plugins, RequestDigest: requestDigest(request), Now: s.nowUnix,
+		InitializationOptions: options, RequestDigest: requestDigest(request), Now: s.nowUnix,
 	})
 }
 

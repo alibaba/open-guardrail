@@ -45,7 +45,7 @@
 <div id="scene-list-view" class="surface">
 <div class="surface-heading"><h2 data-i18n="allScenes">All scenes</h2><button id="reload-scenes" class="secondary" type="button" data-i18n="reloadScenes">Reload scenes</button></div>
 <div id="scene-empty" class="empty-state" hidden><span class="empty-icon" aria-hidden="true">▦</span><h3 data-i18n="noScenesTitle">Your first scene starts here</h3><p data-i18n="noScenesHint">Create a scene, write its checks, then publish your Spec.</p><button id="empty-create" type="button" data-i18n="createScene">Create scene</button></div>
-<div id="scene-table-wrap" class="table-scroll"><table><thead><tr><th data-i18n="sceneName">Display name</th><th data-i18n="sceneKey">Scene key</th><th data-i18n="defaultPolicyLabel">Default Policy</th><th data-i18n="stateLabel">Status</th><th><span class="sr-only" data-i18n="editSpec">Edit Spec</span></th></tr></thead><tbody id="scene-rows"></tbody></table></div>
+<div id="scene-table-wrap" class="table-scroll"><table><thead><tr><th data-i18n="sceneName">Display name</th><th data-i18n="sceneKey">Scene key</th><th data-i18n="defaultPolicyLabel">Default Policy</th><th><span class="sr-only" data-i18n="editSpec">Edit Spec</span></th></tr></thead><tbody id="scene-rows"></tbody></table></div>
 <p class="table-note" data-i18n="sceneListHint">Each scene has an independent Spec. Draft changes do not affect the active version.</p>
 </div>
 <div id="scene-detail-view" hidden>
@@ -56,6 +56,10 @@
 <select id="scene-select"></select>
 </div>
 <label for="policy-select" data-i18n="selectSpec">Select Policy</label><select id="policy-select"></select>
+<div class="detail-switcher">
+<span data-i18n="defaultPolicyLabel">Default Policy</span><strong id="scene-default-name"></strong>
+<button type="button" class="secondary" id="change-scene-default" disabled></button>
+</div>
 <details id="spec-create-panel"><summary data-i18n="createSpec">Create Policy</summary><form id="spec-create-form">
 <label><span data-i18n="specName">Policy name</span><input name="name" required maxlength="100" autocomplete="off"></label>
 <button type="submit" data-i18n="createSpec">Create Policy</button></form></details>
@@ -143,9 +147,11 @@
 <form id="scene-create-form">
 <label><span data-i18n="sceneName">Display name</span><input name="name" required maxlength="100" autofocus></label>
 <label><span data-i18n="sceneKey">Scene key</span><input name="key" required maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,63}" placeholder="recovery" autocomplete="off" spellcheck="false"></label>
-<label><span data-i18n="defaultPolicyName">Default Policy name</span><input name="defaultPolicyName" required maxlength="100" autocomplete="off"></label>
+<label><span data-i18n="defaultPolicyName">Initial Policy name</span><input name="defaultPolicyName" required maxlength="100" autocomplete="off"></label>
+<label class="scene-default-option"><input type="checkbox" name="setAsDefault" value="true" checked aria-describedby="scene-default-hint"><span data-i18n="setInitialDefault">Use the initial Policy as the scene default</span></label>
+<p id="scene-default-hint" class="field-hint" data-i18n="sceneDefaultHint">Resources without a binding use the default Policy. Uncheck to run checks only for resources with a binding.</p>
 <label><span data-i18n="initialSpecYaml">Initial GuardrailSpec (YAML)</span><textarea name="yaml" rows="10" required spellcheck="false" aria-describedby="initial-spec-hint"></textarea></label>
-<p id="initial-spec-hint" class="field-hint" data-i18n="initialSpecHint">The initial Revision is published, activated, and bound as the Scene default in one action.</p>
+<p id="initial-spec-hint" class="field-hint" data-i18n="initialSpecHint">The first Revision is published and activated when the scene is created.</p>
 <p class="field-hint" data-i18n="sceneKeyHint">Use letters, numbers, dots, underscores or hyphens. This identifier cannot be changed.</p>
 <div class="dialog-actions"><button id="cancel-create" class="secondary" type="button" data-i18n="cancel">Cancel</button><button id="submit-scene" type="submit" data-i18n="createScene">Create scene</button></div>
 </form></dialog>

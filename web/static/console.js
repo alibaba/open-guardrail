@@ -80,7 +80,20 @@
     dialog.showModal();
   }
   function closeCreate() { if (!busy) dialog.close(); }
+  // The scene list only returns IDs. Resolve names for visible rows and keep
+  // the ID as a fallback if the operator cannot read the Policy.
+  const policyNames = new Map();
+  const visiblePolicies = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      visiblePolicies.unobserve(target);
+      const id = target.title;
+      if (!policyNames.has(id)) policyNames.set(id, window.SpecUI.policyName(id).catch(() => null));
+      policyNames.get(id).then(name => { if (name) target.textContent = name; });
+    }
+  });
   function renderList() {
+    visiblePolicies.disconnect();
     el("scene-empty").hidden = scenes.length !== 0;
     el("scene-table-wrap").hidden = scenes.length === 0;
     const rows = scenes.map(scene => {
@@ -90,13 +103,14 @@
         const cell = document.createElement("td");
         const content = document.createElement(index === 1 ? "code" : "span");
         content.textContent = value;
-        if (index === 2 && scene.defaultPolicyId) content.title = scene.defaultPolicyId;
+        if (index === 2) {
+          if (scene.defaultPolicyId) {
+            content.title = scene.defaultPolicyId;
+            visiblePolicies.observe(content);
+          } else setText(content, "defaultNotSet");
+        }
         cell.append(content); row.append(cell);
       });
-      const state = document.createElement("td"), badge = document.createElement("span");
-      badge.className = "badge" + (scene.defaultPolicyId ? " active" : "");
-      setText(badge, scene.defaultPolicyId ? "activeState" : "draftState");
-      state.append(badge); row.append(state);
       const action = document.createElement("td"), button = document.createElement("button");
       button.type = "button"; button.className = "text-button";
       setText(button, "editSpec");
@@ -122,7 +136,7 @@
       busy = value;
       for (const id of ["new-scene", "submit-scene", "close-create", "cancel-create"]) el(id).disabled = value;
     },
-    setScenes(value) { scenes = value; renderList(); },
+    setScenes(value) { policyNames.clear(); scenes = value; renderList(); },
     updateScene(scene) {
       el("scene-detail-name").textContent = scene.name;
       el("scene-detail-key").textContent = scene.key;

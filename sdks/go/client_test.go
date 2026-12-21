@@ -301,7 +301,9 @@ spec:
           appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
 `
 	// 2) Scene & Policy Draft/Publish/Binding lifecycle
+	setAsDefault := false
 	initRes, err := client.InitializeScene(ctx, "sdk-go-scene", openapi.InitializeSceneRequest{
+		SetAsDefault:      &setAsDefault,
 		Name:              "Go SDK Scene",
 		DefaultPolicyName: "Go SDK Policy",
 		Yaml:              specYAML,
@@ -309,8 +311,20 @@ spec:
 	if err != nil {
 		t.Fatalf("InitializeScene: %v", err)
 	}
-	if initRes.Scene.Key != "sdk-go-scene" {
-		t.Fatalf("unexpected scene key: %s", initRes.Scene.Key)
+	if initRes.Scene.Key != "sdk-go-scene" || initRes.Scene.DefaultPolicyId != nil {
+		t.Fatalf("expected a Scene without a fallback: %+v", initRes.Scene)
+	}
+	set := openapi.SetDefaultPolicyRequest{PolicyId: &initRes.Policy.Id}
+	clearDefault := openapi.SetDefaultPolicyRequest{ExpectedDefaultPolicyId: &initRes.Policy.Id}
+	for _, req := range []openapi.SetDefaultPolicyRequest{set, clearDefault, set} {
+		scene, err := client.SetDefaultPolicy(ctx, initRes.Scene.Key, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (scene.DefaultPolicyId == nil) != (req.PolicyId == nil) ||
+			(req.PolicyId != nil && *scene.DefaultPolicyId != *req.PolicyId) {
+			t.Fatalf("unexpected default Policy: %+v", scene)
+		}
 	}
 	if _, err := client.GetScene(ctx, "sdk-go-scene"); err != nil {
 		t.Fatalf("GetScene: %v", err)

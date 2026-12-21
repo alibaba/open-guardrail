@@ -708,7 +708,10 @@ type InitializeSceneRequest struct {
 	DefaultPolicyName string        `json:"defaultPolicyName"`
 	Name              string        `json:"name"`
 	Plugins           *ScenePlugins `json:"plugins,omitempty"`
-	Yaml              string        `json:"yaml"`
+
+	// SetAsDefault Use the initial Policy as the fallback for resources without a matching binding.
+	SetAsDefault *bool  `json:"setAsDefault,omitempty"`
+	Yaml         string `json:"yaml"`
 }
 
 // InitializedScene defines model for InitializedScene.
@@ -1035,7 +1038,9 @@ type ScenePlugins = resource.Plugins
 // SetDefaultPolicyRequest defines model for SetDefaultPolicyRequest.
 type SetDefaultPolicyRequest struct {
 	ExpectedDefaultPolicyId *string `json:"expectedDefaultPolicyId"`
-	PolicyId                string  `json:"policyId"`
+
+	// PolicyId Explicit null clears the fallback without removing bindings.
+	PolicyId *string `json:"policyId"`
 }
 
 // SetPolicyMaintainersRequest defines model for SetPolicyMaintainersRequest.
@@ -1768,13 +1773,13 @@ type ClientInterface interface {
 	// InitializeSceneWithBody performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+	// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 	InitializeSceneWithBody(ctx context.Context, key string, params *InitializeSceneParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InitializeScene performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+	// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 	InitializeScene(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkspaces performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
@@ -2479,7 +2484,7 @@ func (c *Client) CreatePolicy(ctx context.Context, key string, params *CreatePol
 // InitializeSceneWithBody performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
 // with any type of body and a specified content type.
 //
-// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 func (c *Client) InitializeSceneWithBody(ctx context.Context, key string, params *InitializeSceneParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInitializeSceneRequestWithBody(c.Server, key, params, contentType, body)
 	if err != nil {
@@ -2495,7 +2500,7 @@ func (c *Client) InitializeSceneWithBody(ctx context.Context, key string, params
 // InitializeScene performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 func (c *Client) InitializeScene(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInitializeSceneRequest(c.Server, key, params, body)
 	if err != nil {
@@ -5540,7 +5545,7 @@ type ClientWithResponsesInterface interface {
 	// InitializeSceneWithBodyWithResponse performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+	// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	InitializeSceneWithBodyWithResponse(ctx context.Context, key string, params *InitializeSceneParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitializeSceneResponse, error)
@@ -5548,7 +5553,7 @@ type ClientWithResponsesInterface interface {
 	// InitializeSceneWithResponse performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+	// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 	InitializeSceneWithResponse(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*InitializeSceneResponse, error)
 
 	// ListWorkspacesWithResponse performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
@@ -8949,7 +8954,7 @@ func (c *ClientWithResponses) CreatePolicyWithResponse(ctx context.Context, key 
 // InitializeSceneWithBodyWithResponse performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
 // with any type of body and a specified content type.
 //
-// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) InitializeSceneWithBodyWithResponse(ctx context.Context, key string, params *InitializeSceneParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitializeSceneResponse, error) {
@@ -8963,7 +8968,7 @@ func (c *ClientWithResponses) InitializeSceneWithBodyWithResponse(ctx context.Co
 // InitializeSceneWithResponse performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
+// Atomically create Scene, an initial Policy and its active Revision 1. Set setAsDefault to false to enable only bound resources. Retry with the same Idempotency-Key.
 func (c *ClientWithResponses) InitializeSceneWithResponse(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*InitializeSceneResponse, error) {
 	rsp, err := c.InitializeScene(ctx, key, params, body, reqEditors...)
 	if err != nil {

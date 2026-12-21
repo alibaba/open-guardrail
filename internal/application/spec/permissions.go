@@ -76,7 +76,7 @@ func (s *Service) SavePolicyDraft(ctx context.Context, scope Scope, id, yaml str
 func (s *Service) ActivatePolicyRevision(ctx context.Context, scope Scope, policyID, revisionID string, expected *string) (Policy, error) {
 	return s.repository.ActivatePolicyRevision(ctx, scope, policyID, revisionID, expected)
 }
-func (s *Service) SetDefaultPolicy(ctx context.Context, scope Scope, sceneKey, policyID string, expected *string) (SceneModel, error) {
+func (s *Service) SetDefaultPolicy(ctx context.Context, scope Scope, sceneKey string, policyID, expected *string) (SceneModel, error) {
 	return s.repository.SetDefaultPolicy(ctx, scope, sceneKey, policyID, expected)
 }
 func (s *Service) SetSceneTTL(ctx context.Context, scope Scope, sceneKey string, ttl int64) (SceneModel, error) {

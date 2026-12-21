@@ -693,7 +693,10 @@ type InitializeSceneRequest struct {
 	DefaultPolicyName string        `json:"defaultPolicyName"`
 	Name              string        `json:"name"`
 	Plugins           *ScenePlugins `json:"plugins,omitempty"`
-	Yaml              string        `json:"yaml"`
+
+	// SetAsDefault Use the initial Policy as the fallback for resources without a matching binding.
+	SetAsDefault *bool  `json:"setAsDefault,omitempty"`
+	Yaml         string `json:"yaml"`
 }
 
 // InitializedScene defines model for InitializedScene.
@@ -1023,7 +1026,9 @@ type ScenePlugins struct {
 // SetDefaultPolicyRequest defines model for SetDefaultPolicyRequest.
 type SetDefaultPolicyRequest struct {
 	ExpectedDefaultPolicyId *string `json:"expectedDefaultPolicyId"`
-	PolicyId                string  `json:"policyId"`
+
+	// PolicyId Explicit null clears the fallback without removing bindings.
+	PolicyId *string `json:"policyId"`
 }
 
 // SetPolicyMaintainersRequest defines model for SetPolicyMaintainersRequest.

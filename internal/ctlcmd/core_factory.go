@@ -123,6 +123,7 @@ func (c *coreCLI) addSceneCommands() {
 	c.get(scene, "list", "/api/v1alpha1/scenes", 0)
 	c.get(scene, "get <sceneKey>", "/api/v1alpha1/scenes/{}", 1)
 	var key, name, spec, sceneOperation string
+	var setAsDefault bool
 	create := &cobra.Command{Use: "create", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if key == "" || name == "" || spec == "" {
 			return c.opts.Usage("--key, --name and --spec are required")
@@ -132,7 +133,9 @@ func (c *coreCLI) addSceneCommands() {
 		if err != nil {
 			return err
 		}
-		raw, err := c.opts.Request(cmd.Context(), "POST", "/api/v1alpha1/scenes/"+segment(key)+":initialize", map[string]any{"name": name, "defaultPolicyName": "default", "yaml": string(data)}, true, "")
+		raw, err := c.opts.Request(cmd.Context(), "POST", "/api/v1alpha1/scenes/"+segment(key)+":initialize", map[string]any{
+			"name": name, "defaultPolicyName": "default", "yaml": string(data), "setAsDefault": setAsDefault,
+		}, true, "")
 		if err != nil {
 			return err
 		}
@@ -142,7 +145,22 @@ func (c *coreCLI) addSceneCommands() {
 	create.Flags().StringVar(&name, "name", "", "display name")
 	create.Flags().StringVar(&spec, "spec", "", "Spec YAML file")
 	create.Flags().StringVar(&sceneOperation, "operation-id", "", "stable idempotency key for retries")
-	scene.AddCommand(create)
+	create.Flags().BoolVar(&setAsDefault, "set-as-default", true, "apply the initial Policy to resources without a matching binding")
+	var expected string
+	clearDefault := &cobra.Command{Use: "clear-default-policy <sceneKey>", Short: "Keep checks only for bound resources", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if expected == "" {
+			return c.opts.Usage("--expected-default is required")
+		}
+		raw, err := c.opts.Request(cmd.Context(), "PUT", "/api/v1alpha1/scenes/"+segment(args[0])+"/default-policy", map[string]any{
+			"policyId": nil, "expectedDefaultPolicyId": expected,
+		}, true, "")
+		if err != nil {
+			return err
+		}
+		return c.opts.Emit(raw)
+	}}
+	clearDefault.Flags().StringVar(&expected, "expected-default", "", "current default Policy ID")
+	scene.AddCommand(create, clearDefault)
 	c.root.AddCommand(scene)
 }
 
