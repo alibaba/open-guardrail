@@ -1,0 +1,23 @@
+apiVersion: guardrail.open/v1alpha1
+kind: ScenarioPack
+metadata:
+  name: python-write-failure-gate
+  version: 0.1.0
+  description: Detect Python handlers that report success after a required write fails
+  author: alibaba/open-guardrail
+  channels: [hook]
+trust:
+  tier: declarative
+scene:
+  key: python-write-failure-gate
+  name: Python write failures
+  specFile: spec.yaml
+trigger:
+  hook:
+    clients: [claude-code, codex]
+    matchCommand: git commit
+evaluator:
+  type: manual
+userFiles:
+  - source: spec.yaml
+    target: .guardrail/specs/python-write-failure-gate.yaml
