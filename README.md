@@ -67,6 +67,8 @@ On macOS or Linux (arm64 or amd64), install the latest published native release 
 
 ```sh
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
 ```
 
 See [Native installation](docs/native-install.md) for checksum verification, `PATH` setup, and manual archives from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) (verify offline plugin parity with `guardrailctl --client-version`). Or build all binaries from source with Go (version in [go.mod](go.mod)):
@@ -75,18 +77,19 @@ See [Native installation](docs/native-install.md) for checksum verification, `PA
 git clone https://github.com/alibaba/open-guardrail.git
 cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
+spec="$PWD/examples/policies/artifact-check.yaml"
 ```
 
 ### 2. Guard your first action (no model or external evaluator required)
 
-Register a direct command guard using a plain-language [GuardrailSpec](examples/policies/artifact-check.yaml):
+In the same shell, change into the Git project you want to try. These commands register the [example policy](examples/policies/artifact-check.yaml) and configure local hooks for that project.
 
 ```sh
-guardrailctl hook add --command 'artifact promote' --spec ./examples/policies/artifact-check.yaml
+guardrailctl hook add --command 'artifact promote' --spec "$spec"
 guardrailctl hook check --command 'artifact promote --env staging'
 ```
 
-Without valid evidence, the check returns `BLOCKED / DENY` together with the frozen policy requirements and a one-time Run credential. Ordinary commands pass through with zero HTTP overhead; editing the Spec automatically invalidates older approvals while historical Runs retain their original rules.
+The first check blocks the command (exit 2), lists the required evidence and prints a `guardrailctl hook prepare` command with a request ID. No Run has been created and no artifact has been promoted. Run the printed command in the same directory to create a Run and get paths to its credential and submission draft.
 
 To walk through a complete Run (freeze → submit evidence → `ALLOW`) with zero LLM setup, try the [no-model file cleanup demo](examples/cleanup-demo/README.md) or [Walk through a Run](docs/run-walkthrough.md).
 
@@ -94,7 +97,7 @@ To walk through a complete Run (freeze → submit evidence → `ALLOW`) with zer
 
 - **Wrap an MCP server (`guardrailctl mcp`)** — Guard high-impact stdio MCP tools in Cursor, Claude Code, or Cline with argument-bound `ALLOW`:
   ```sh
-  guardrailctl mcp --tool promote_artifact --spec ./examples/policies/artifact-check.yaml \
+  guardrailctl mcp --tool promote_artifact --spec "$spec" \
     -- /absolute/path/to/artifact-mcp
   ```
   See [MCP Proxy](integrations/mcp-proxy/README.md) for multi-tool policies and remote servers.
