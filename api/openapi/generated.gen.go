@@ -443,6 +443,21 @@ func (e UnarchivePolicyParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for SetResourceAdminsParamsXGuardrailCSRF.
+const (
+	SetResourceAdminsParamsXGuardrailCSRFN1 SetResourceAdminsParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the SetResourceAdminsParamsXGuardrailCSRF enum.
+func (e SetResourceAdminsParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case SetResourceAdminsParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeleteSceneParamsXGuardrailCSRF.
 const (
 	DeleteSceneParamsXGuardrailCSRFN1 DeleteSceneParamsXGuardrailCSRF = "1"
@@ -512,6 +527,21 @@ const (
 func (e SetDefaultPolicyParamsXGuardrailCSRF) Valid() bool {
 	switch e {
 	case SetDefaultPolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetSceneMaintainersParamsXGuardrailCSRF.
+const (
+	SetSceneMaintainersParamsXGuardrailCSRFN1 SetSceneMaintainersParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the SetSceneMaintainersParamsXGuardrailCSRF enum.
+func (e SetSceneMaintainersParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case SetSceneMaintainersParamsXGuardrailCSRFN1:
 		return true
 	default:
 		return false
@@ -686,6 +716,11 @@ type CreatePolicyRunRequest struct {
 // Decision defines model for Decision.
 type Decision string
 
+// DirectAdminList defines model for DirectAdminList.
+type DirectAdminList struct {
+	Maintainers []string `json:"maintainers"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Code    string `json:"code"`
@@ -730,7 +765,9 @@ type PluginEndpoint struct {
 // Policy defines model for Policy.
 type Policy struct {
 	ActiveRevisionId *string              `json:"activeRevisionId,omitempty"`
+	CanManage        *bool                `json:"canManage,omitempty"`
 	Id               string               `json:"id"`
+	Inherited        *bool                `json:"inherited,omitempty"`
 	LifecycleState   PolicyLifecycleState `json:"lifecycleState"`
 
 	// Maintainers Direct Policy administrator IDs. The creator receives an initial direct grant. In trusted-operator mode, ancestor administrators also inherit management rights.
@@ -898,6 +935,13 @@ type RenamePolicyRequest struct {
 	Name string `json:"name"`
 }
 
+// ReplaceAdminsRequest defines model for ReplaceAdminsRequest.
+type ReplaceAdminsRequest struct {
+	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
+	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
+	Maintainers         []string  `json:"maintainers"`
+}
+
 // ResourceReference defines model for ResourceReference.
 type ResourceReference struct {
 	Id   string `json:"id"`
@@ -1011,16 +1055,22 @@ type SceneKey = string
 
 // SceneModel defines model for SceneModel.
 type SceneModel struct {
+	CanManage *bool `json:"canManage,omitempty"`
+
 	// CreatedAt Unix seconds of Scene creation; null for historical Scenes.
 	CreatedAt *int64 `json:"createdAt"`
 
 	// CreatedBy Authenticated creator; null only when historical attribution is unknown.
 	CreatedBy       *string       `json:"createdBy"`
 	DefaultPolicyId *string       `json:"defaultPolicyId,omitempty"`
+	Inherited       *bool         `json:"inherited,omitempty"`
 	Key             SceneKey      `json:"key"`
 	Name            string        `json:"name"`
 	Plugins         *ScenePlugins `json:"plugins,omitempty"`
 	RunTtlSeconds   int64         `json:"runTtlSeconds"`
+
+	// SceneAdmin The caller has a direct administrator grant for this scene.
+	SceneAdmin *bool `json:"sceneAdmin,omitempty"`
 
 	// UpdatedAt Unix seconds of the last Scene modification; null for historical Scenes.
 	UpdatedAt *int64 `json:"updatedAt"`
@@ -1045,7 +1095,9 @@ type SetDefaultPolicyRequest struct {
 
 // SetPolicyMaintainersRequest defines model for SetPolicyMaintainersRequest.
 type SetPolicyMaintainersRequest struct {
-	Maintainers []string `json:"maintainers"`
+	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
+	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
+	Maintainers         []string  `json:"maintainers"`
 }
 
 // SetPolicySourceRequest defines model for SetPolicySourceRequest.
@@ -1287,6 +1339,15 @@ type UnarchivePolicyParams struct {
 // UnarchivePolicyParamsXGuardrailCSRF defines parameters for UnarchivePolicy.
 type UnarchivePolicyParamsXGuardrailCSRF string
 
+// SetResourceAdminsParams defines parameters for SetResourceAdmins.
+type SetResourceAdminsParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF SetResourceAdminsParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// SetResourceAdminsParamsXGuardrailCSRF defines parameters for SetResourceAdmins.
+type SetResourceAdminsParamsXGuardrailCSRF string
+
 // ListManagedPolicyRunsParams defines parameters for ListManagedPolicyRuns.
 type ListManagedPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
@@ -1372,6 +1433,15 @@ type SetDefaultPolicyParams struct {
 
 // SetDefaultPolicyParamsXGuardrailCSRF defines parameters for SetDefaultPolicy.
 type SetDefaultPolicyParamsXGuardrailCSRF string
+
+// SetSceneMaintainersParams defines parameters for SetSceneMaintainers.
+type SetSceneMaintainersParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF SetSceneMaintainersParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// SetSceneMaintainersParamsXGuardrailCSRF defines parameters for SetSceneMaintainers.
+type SetSceneMaintainersParamsXGuardrailCSRF string
 
 // CreatePolicyParams defines parameters for CreatePolicy.
 type CreatePolicyParams struct {
@@ -1474,6 +1544,9 @@ type PublishPolicyRevisionJSONRequestBody = PublishPolicyRevisionRequest
 // SetPolicySourceJSONRequestBody defines body for SetPolicySource for application/json ContentType.
 type SetPolicySourceJSONRequestBody = SetPolicySourceRequest
 
+// SetResourceAdminsJSONRequestBody defines body for SetResourceAdmins for application/json ContentType.
+type SetResourceAdminsJSONRequestBody = ReplaceAdminsRequest
+
 // SetSceneTTLJSONRequestBody defines body for SetSceneTTL for application/json ContentType.
 type SetSceneTTLJSONRequestBody = SetSceneTTLRequest
 
@@ -1482,6 +1555,9 @@ type PutBindingJSONRequestBody = PutBindingRequest
 
 // SetDefaultPolicyJSONRequestBody defines body for SetDefaultPolicy for application/json ContentType.
 type SetDefaultPolicyJSONRequestBody = SetDefaultPolicyRequest
+
+// SetSceneMaintainersJSONRequestBody defines body for SetSceneMaintainers for application/json ContentType.
+type SetSceneMaintainersJSONRequestBody = ReplaceAdminsRequest
 
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = CreatePolicyRequest
@@ -1689,6 +1765,23 @@ type ClientInterface interface {
 	// GetPolicyRevision performs a GET /api/v1alpha1/policy-revisions/{revisionId} (the `GetPolicyRevision` operationId) request.
 	GetPolicyRevision(ctx context.Context, revisionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetResourceAdmins performs a GET /api/v1alpha1/resource-admins/{level} (the `GetResourceAdmins` operationId) request.
+	//
+	// Read direct grants. Requires effective administration.
+	GetResourceAdmins(ctx context.Context, level string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetResourceAdminsWithBody performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	SetResourceAdminsWithBody(ctx context.Context, level string, params *SetResourceAdminsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetResourceAdmins performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	SetResourceAdmins(ctx context.Context, level string, params *SetResourceAdminsParams, body SetResourceAdminsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListManagedPolicyRuns performs a GET /api/v1alpha1/runs (the `ListManagedPolicyRuns` operationId) request.
 	ListManagedPolicyRuns(ctx context.Context, params *ListManagedPolicyRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1754,6 +1847,23 @@ type ClientInterface interface {
 	// SetDefaultPolicy performs a PUT /api/v1alpha1/scenes/{key}/default-policy (the `SetDefaultPolicy` operationId) request.
 	// Takes a body of the `application/json` content type.
 	SetDefaultPolicy(ctx context.Context, key string, params *SetDefaultPolicyParams, body SetDefaultPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSceneMaintainers performs a GET /api/v1alpha1/scenes/{key}/maintainers (the `GetSceneMaintainers` operationId) request.
+	//
+	// Read direct grants. Requires effective administration.
+	GetSceneMaintainers(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSceneMaintainersWithBody performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	SetSceneMaintainersWithBody(ctx context.Context, key string, params *SetSceneMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSceneMaintainers performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	SetSceneMaintainers(ctx context.Context, key string, params *SetSceneMaintainersParams, body SetSceneMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPolicies performs a GET /api/v1alpha1/scenes/{key}/policies (the `ListPolicies` operationId) request.
 	ListPolicies(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2210,6 +2320,53 @@ func (c *Client) GetPolicyRevision(ctx context.Context, revisionId string, reqEd
 	return c.Client.Do(req)
 }
 
+// GetResourceAdmins performs a GET /api/v1alpha1/resource-admins/{level} (the `GetResourceAdmins` operationId) request.
+//
+// Read direct grants. Requires effective administration.
+func (c *Client) GetResourceAdmins(ctx context.Context, level string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetResourceAdminsRequest(c.Server, level)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetResourceAdminsWithBody performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace direct grants. Requires effective administration.
+func (c *Client) SetResourceAdminsWithBody(ctx context.Context, level string, params *SetResourceAdminsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetResourceAdminsRequestWithBody(c.Server, level, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetResourceAdmins performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Replace direct grants. Requires effective administration.
+func (c *Client) SetResourceAdmins(ctx context.Context, level string, params *SetResourceAdminsParams, body SetResourceAdminsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetResourceAdminsRequest(c.Server, level, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListManagedPolicyRuns performs a GET /api/v1alpha1/runs (the `ListManagedPolicyRuns` operationId) request.
 func (c *Client) ListManagedPolicyRuns(ctx context.Context, params *ListManagedPolicyRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListManagedPolicyRunsRequest(c.Server, params)
@@ -2426,6 +2583,53 @@ func (c *Client) SetDefaultPolicyWithBody(ctx context.Context, key string, param
 // Takes a body of the `application/json` content type.
 func (c *Client) SetDefaultPolicy(ctx context.Context, key string, params *SetDefaultPolicyParams, body SetDefaultPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetDefaultPolicyRequest(c.Server, key, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSceneMaintainers performs a GET /api/v1alpha1/scenes/{key}/maintainers (the `GetSceneMaintainers` operationId) request.
+//
+// Read direct grants. Requires effective administration.
+func (c *Client) GetSceneMaintainers(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSceneMaintainersRequest(c.Server, key)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSceneMaintainersWithBody performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace direct grants. Requires effective administration.
+func (c *Client) SetSceneMaintainersWithBody(ctx context.Context, key string, params *SetSceneMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSceneMaintainersRequestWithBody(c.Server, key, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSceneMaintainers performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Replace direct grants. Requires effective administration.
+func (c *Client) SetSceneMaintainers(ctx context.Context, key string, params *SetSceneMaintainersParams, body SetSceneMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSceneMaintainersRequest(c.Server, key, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3664,6 +3868,100 @@ func NewGetPolicyRevisionRequest(server string, revisionId string) (*http.Reques
 	return req, nil
 }
 
+// NewGetResourceAdminsRequest constructs an http.Request for the GetResourceAdmins method
+func NewGetResourceAdminsRequest(server string, level string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "level", level, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/resource-admins/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetResourceAdminsRequest calls the generic SetResourceAdmins builder with application/json body
+func NewSetResourceAdminsRequest(server string, level string, params *SetResourceAdminsParams, body SetResourceAdminsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetResourceAdminsRequestWithBody(server, level, params, "application/json", bodyReader)
+}
+
+// NewSetResourceAdminsRequestWithBody constructs an http.Request for the SetResourceAdmins method, with any body, and a specified content type
+func NewSetResourceAdminsRequestWithBody(server string, level string, params *SetResourceAdminsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "level", level, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/resource-admins/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewListManagedPolicyRunsRequest constructs an http.Request for the ListManagedPolicyRuns method
 func NewListManagedPolicyRunsRequest(server string, params *ListManagedPolicyRunsParams) (*http.Request, error) {
 	var err error
@@ -4412,6 +4710,100 @@ func NewSetDefaultPolicyRequestWithBody(server string, key string, params *SetDe
 	}
 
 	operationPath := fmt.Sprintf("/api/v1alpha1/scenes/%s/default-policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetSceneMaintainersRequest constructs an http.Request for the GetSceneMaintainers method
+func NewGetSceneMaintainersRequest(server string, key string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/scenes/%s/maintainers", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetSceneMaintainersRequest calls the generic SetSceneMaintainers builder with application/json body
+func NewSetSceneMaintainersRequest(server string, key string, params *SetSceneMaintainersParams, body SetSceneMaintainersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSceneMaintainersRequestWithBody(server, key, params, "application/json", bodyReader)
+}
+
+// NewSetSceneMaintainersRequestWithBody constructs an http.Request for the SetSceneMaintainers method, with any body, and a specified content type
+func NewSetSceneMaintainersRequestWithBody(server string, key string, params *SetSceneMaintainersParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/scenes/%s/maintainers", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5431,6 +5823,27 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	GetPolicyRevisionWithResponse(ctx context.Context, revisionId string, reqEditors ...RequestEditorFn) (*GetPolicyRevisionResponse, error)
 
+	// GetResourceAdminsWithResponse performs a GET /api/v1alpha1/resource-admins/{level} (the `GetResourceAdmins` operationId) request.
+	//
+	// Read direct grants. Requires effective administration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetResourceAdminsWithResponse(ctx context.Context, level string, reqEditors ...RequestEditorFn) (*GetResourceAdminsResponse, error)
+
+	// SetResourceAdminsWithBodyWithResponse performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetResourceAdminsWithBodyWithResponse(ctx context.Context, level string, params *SetResourceAdminsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetResourceAdminsResponse, error)
+
+	// SetResourceAdminsWithResponse performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Replace direct grants. Requires effective administration.
+	SetResourceAdminsWithResponse(ctx context.Context, level string, params *SetResourceAdminsParams, body SetResourceAdminsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetResourceAdminsResponse, error)
+
 	// ListManagedPolicyRunsWithResponse performs a GET /api/v1alpha1/runs (the `ListManagedPolicyRuns` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -5522,6 +5935,27 @@ type ClientWithResponsesInterface interface {
 	// SetDefaultPolicyWithResponse performs a PUT /api/v1alpha1/scenes/{key}/default-policy (the `SetDefaultPolicy` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	SetDefaultPolicyWithResponse(ctx context.Context, key string, params *SetDefaultPolicyParams, body SetDefaultPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetDefaultPolicyResponse, error)
+
+	// GetSceneMaintainersWithResponse performs a GET /api/v1alpha1/scenes/{key}/maintainers (the `GetSceneMaintainers` operationId) request.
+	//
+	// Read direct grants. Requires effective administration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetSceneMaintainersWithResponse(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*GetSceneMaintainersResponse, error)
+
+	// SetSceneMaintainersWithBodyWithResponse performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace direct grants. Requires effective administration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetSceneMaintainersWithBodyWithResponse(ctx context.Context, key string, params *SetSceneMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSceneMaintainersResponse, error)
+
+	// SetSceneMaintainersWithResponse performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Replace direct grants. Requires effective administration.
+	SetSceneMaintainersWithResponse(ctx context.Context, key string, params *SetSceneMaintainersParams, body SetSceneMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSceneMaintainersResponse, error)
 
 	// ListPoliciesWithResponse performs a GET /api/v1alpha1/scenes/{key}/policies (the `ListPolicies` operationId) request.
 	//
@@ -6641,6 +7075,130 @@ func (r GetPolicyRevisionResponse) ContentType() string {
 	return ""
 }
 
+// GetResourceAdminsResponse200Headers the declared response headers of an HTTP 200 response for GetResourceAdmins
+type GetResourceAdminsResponse200Headers struct {
+	XTraceID string
+}
+
+// GetResourceAdminsResponseDefaultHeaders the declared response headers of an HTTP default response for GetResourceAdmins
+type GetResourceAdminsResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type GetResourceAdminsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAdminList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetResourceAdminsResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetResourceAdminsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetResourceAdminsResponse) GetJSON200() *DirectAdminList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetResourceAdminsResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetResourceAdminsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetResourceAdminsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetResourceAdminsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetResourceAdminsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetResourceAdminsResponse200Headers the declared response headers of an HTTP 200 response for SetResourceAdmins
+type SetResourceAdminsResponse200Headers struct {
+	XTraceID string
+}
+
+// SetResourceAdminsResponseDefaultHeaders the declared response headers of an HTTP default response for SetResourceAdmins
+type SetResourceAdminsResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type SetResourceAdminsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAdminList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetResourceAdminsResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetResourceAdminsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetResourceAdminsResponse) GetJSON200() *DirectAdminList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SetResourceAdminsResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetResourceAdminsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetResourceAdminsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetResourceAdminsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetResourceAdminsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListManagedPolicyRunsResponse200Headers the declared response headers of an HTTP 200 response for ListManagedPolicyRuns
 type ListManagedPolicyRunsResponse200Headers struct {
 	XTraceID string
@@ -7433,6 +7991,130 @@ func (r SetDefaultPolicyResponse) ContentType() string {
 	return ""
 }
 
+// GetSceneMaintainersResponse200Headers the declared response headers of an HTTP 200 response for GetSceneMaintainers
+type GetSceneMaintainersResponse200Headers struct {
+	XTraceID string
+}
+
+// GetSceneMaintainersResponseDefaultHeaders the declared response headers of an HTTP default response for GetSceneMaintainers
+type GetSceneMaintainersResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type GetSceneMaintainersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAdminList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSceneMaintainersResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetSceneMaintainersResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSceneMaintainersResponse) GetJSON200() *DirectAdminList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetSceneMaintainersResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSceneMaintainersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSceneMaintainersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSceneMaintainersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSceneMaintainersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetSceneMaintainersResponse200Headers the declared response headers of an HTTP 200 response for SetSceneMaintainers
+type SetSceneMaintainersResponse200Headers struct {
+	XTraceID string
+}
+
+// SetSceneMaintainersResponseDefaultHeaders the declared response headers of an HTTP default response for SetSceneMaintainers
+type SetSceneMaintainersResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type SetSceneMaintainersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectAdminList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetSceneMaintainersResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetSceneMaintainersResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetSceneMaintainersResponse) GetJSON200() *DirectAdminList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SetSceneMaintainersResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSceneMaintainersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSceneMaintainersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSceneMaintainersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSceneMaintainersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListPoliciesResponse200Headers the declared response headers of an HTTP 200 response for ListPolicies
 type ListPoliciesResponse200Headers struct {
 	XTraceID string
@@ -7634,10 +8316,12 @@ type ListWorkspacesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]struct {
+		CanManage   *bool  `json:"canManage,omitempty"`
 		DisplayName string `json:"displayName"`
 		Projects    []struct {
-			DisplayName string `json:"displayName"`
-			ProjectId   string `json:"projectId"`
+			CanManageScenes *bool  `json:"canManageScenes,omitempty"`
+			DisplayName     string `json:"displayName"`
+			ProjectId       string `json:"projectId"`
 		} `json:"projects"`
 		WorkspaceId string `json:"workspaceId"`
 	}
@@ -7651,10 +8335,12 @@ type ListWorkspacesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListWorkspacesResponse) GetJSON200() *[]struct {
+	CanManage   *bool  `json:"canManage,omitempty"`
 	DisplayName string `json:"displayName"`
 	Projects    []struct {
-		DisplayName string `json:"displayName"`
-		ProjectId   string `json:"projectId"`
+		CanManageScenes *bool  `json:"canManageScenes,omitempty"`
+		DisplayName     string `json:"displayName"`
+		ProjectId       string `json:"projectId"`
 	} `json:"projects"`
 	WorkspaceId string `json:"workspaceId"`
 } {
@@ -8726,6 +9412,45 @@ func (c *ClientWithResponses) GetPolicyRevisionWithResponse(ctx context.Context,
 	return ParseGetPolicyRevisionResponse(rsp)
 }
 
+// GetResourceAdminsWithResponse performs a GET /api/v1alpha1/resource-admins/{level} (the `GetResourceAdmins` operationId) request.
+//
+// Read direct grants. Requires effective administration.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetResourceAdminsWithResponse(ctx context.Context, level string, reqEditors ...RequestEditorFn) (*GetResourceAdminsResponse, error) {
+	rsp, err := c.GetResourceAdmins(ctx, level, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetResourceAdminsResponse(rsp)
+}
+
+// SetResourceAdminsWithBodyWithResponse performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace direct grants. Requires effective administration.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetResourceAdminsWithBodyWithResponse(ctx context.Context, level string, params *SetResourceAdminsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetResourceAdminsResponse, error) {
+	rsp, err := c.SetResourceAdminsWithBody(ctx, level, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetResourceAdminsResponse(rsp)
+}
+
+// SetResourceAdminsWithResponse performs a PUT /api/v1alpha1/resource-admins/{level} (the `SetResourceAdmins` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Replace direct grants. Requires effective administration.
+func (c *ClientWithResponses) SetResourceAdminsWithResponse(ctx context.Context, level string, params *SetResourceAdminsParams, body SetResourceAdminsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetResourceAdminsResponse, error) {
+	rsp, err := c.SetResourceAdmins(ctx, level, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetResourceAdminsResponse(rsp)
+}
+
 // ListManagedPolicyRunsWithResponse performs a GET /api/v1alpha1/runs (the `ListManagedPolicyRuns` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -8912,6 +9637,45 @@ func (c *ClientWithResponses) SetDefaultPolicyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseSetDefaultPolicyResponse(rsp)
+}
+
+// GetSceneMaintainersWithResponse performs a GET /api/v1alpha1/scenes/{key}/maintainers (the `GetSceneMaintainers` operationId) request.
+//
+// Read direct grants. Requires effective administration.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetSceneMaintainersWithResponse(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*GetSceneMaintainersResponse, error) {
+	rsp, err := c.GetSceneMaintainers(ctx, key, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSceneMaintainersResponse(rsp)
+}
+
+// SetSceneMaintainersWithBodyWithResponse performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace direct grants. Requires effective administration.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetSceneMaintainersWithBodyWithResponse(ctx context.Context, key string, params *SetSceneMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSceneMaintainersResponse, error) {
+	rsp, err := c.SetSceneMaintainersWithBody(ctx, key, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSceneMaintainersResponse(rsp)
+}
+
+// SetSceneMaintainersWithResponse performs a PUT /api/v1alpha1/scenes/{key}/maintainers (the `SetSceneMaintainers` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Replace direct grants. Requires effective administration.
+func (c *ClientWithResponses) SetSceneMaintainersWithResponse(ctx context.Context, key string, params *SetSceneMaintainersParams, body SetSceneMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSceneMaintainersResponse, error) {
+	rsp, err := c.SetSceneMaintainers(ctx, key, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSceneMaintainersResponse(rsp)
 }
 
 // ListPoliciesWithResponse performs a GET /api/v1alpha1/scenes/{key}/policies (the `ListPolicies` operationId) request.
@@ -10058,6 +10822,118 @@ func ParseGetPolicyRevisionResponse(rsp *http.Response) (*GetPolicyRevisionRespo
 	return response, nil
 }
 
+// ParseGetResourceAdminsResponse parses an HTTP response from a GetResourceAdminsWithResponse call
+func ParseGetResourceAdminsResponse(rsp *http.Response) (*GetResourceAdminsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetResourceAdminsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAdminList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetResourceAdminsResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers GetResourceAdminsResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetResourceAdminsResponse parses an HTTP response from a SetResourceAdminsWithResponse call
+func ParseSetResourceAdminsResponse(rsp *http.Response) (*SetResourceAdminsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetResourceAdminsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAdminList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SetResourceAdminsResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers SetResourceAdminsResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListManagedPolicyRunsResponse parses an HTTP response from a ListManagedPolicyRunsWithResponse call
 func ParseListManagedPolicyRunsResponse(rsp *http.Response) (*ListManagedPolicyRunsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10778,6 +11654,118 @@ func ParseSetDefaultPolicyResponse(rsp *http.Response) (*SetDefaultPolicyRespons
 	return response, nil
 }
 
+// ParseGetSceneMaintainersResponse parses an HTTP response from a GetSceneMaintainersWithResponse call
+func ParseGetSceneMaintainersResponse(rsp *http.Response) (*GetSceneMaintainersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSceneMaintainersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAdminList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSceneMaintainersResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers GetSceneMaintainersResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetSceneMaintainersResponse parses an HTTP response from a SetSceneMaintainersWithResponse call
+func ParseSetSceneMaintainersResponse(rsp *http.Response) (*SetSceneMaintainersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSceneMaintainersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectAdminList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SetSceneMaintainersResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers SetSceneMaintainersResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListPoliciesResponse parses an HTTP response from a ListPoliciesWithResponse call
 func ParseListPoliciesResponse(rsp *http.Response) (*ListPoliciesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10962,10 +11950,12 @@ func ParseListWorkspacesResponse(rsp *http.Response) (*ListWorkspacesResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest []struct {
+			CanManage   *bool  `json:"canManage,omitempty"`
 			DisplayName string `json:"displayName"`
 			Projects    []struct {
-				DisplayName string `json:"displayName"`
-				ProjectId   string `json:"projectId"`
+				CanManageScenes *bool  `json:"canManageScenes,omitempty"`
+				DisplayName     string `json:"displayName"`
+				ProjectId       string `json:"projectId"`
 			} `json:"projects"`
 			WorkspaceId string `json:"workspaceId"`
 		}
@@ -11732,6 +12722,12 @@ type ServerInterface interface {
 	// (GET /api/v1alpha1/policy-revisions/{revisionId})
 	GetPolicyRevision(w http.ResponseWriter, r *http.Request, revisionId string)
 
+	// (GET /api/v1alpha1/resource-admins/{level})
+	GetResourceAdmins(w http.ResponseWriter, r *http.Request, level string)
+
+	// (PUT /api/v1alpha1/resource-admins/{level})
+	SetResourceAdmins(w http.ResponseWriter, r *http.Request, level string, params SetResourceAdminsParams)
+
 	// (GET /api/v1alpha1/runs)
 	ListManagedPolicyRuns(w http.ResponseWriter, r *http.Request, params ListManagedPolicyRunsParams)
 
@@ -11770,6 +12766,12 @@ type ServerInterface interface {
 
 	// (PUT /api/v1alpha1/scenes/{key}/default-policy)
 	SetDefaultPolicy(w http.ResponseWriter, r *http.Request, key string, params SetDefaultPolicyParams)
+
+	// (GET /api/v1alpha1/scenes/{key}/maintainers)
+	GetSceneMaintainers(w http.ResponseWriter, r *http.Request, key string)
+
+	// (PUT /api/v1alpha1/scenes/{key}/maintainers)
+	SetSceneMaintainers(w http.ResponseWriter, r *http.Request, key string, params SetSceneMaintainersParams)
 
 	// (GET /api/v1alpha1/scenes/{key}/policies)
 	ListPolicies(w http.ResponseWriter, r *http.Request, key string)
@@ -12659,6 +13661,86 @@ func (siw *ServerInterfaceWrapper) GetPolicyRevision(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetResourceAdmins operation middleware
+func (siw *ServerInterfaceWrapper) GetResourceAdmins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "level" -------------
+	var level string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "level", r.PathValue("level"), &level, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetResourceAdmins(w, r, level)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetResourceAdmins operation middleware
+func (siw *ServerInterfaceWrapper) SetResourceAdmins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "level" -------------
+	var level string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "level", r.PathValue("level"), &level, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetResourceAdminsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF SetResourceAdminsParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetResourceAdmins(w, r, level, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListManagedPolicyRuns operation middleware
 func (siw *ServerInterfaceWrapper) ListManagedPolicyRuns(w http.ResponseWriter, r *http.Request) {
 
@@ -13343,6 +14425,86 @@ func (siw *ServerInterfaceWrapper) SetDefaultPolicy(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetDefaultPolicy(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSceneMaintainers operation middleware
+func (siw *ServerInterfaceWrapper) GetSceneMaintainers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSceneMaintainers(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSceneMaintainers operation middleware
+func (siw *ServerInterfaceWrapper) SetSceneMaintainers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetSceneMaintainersParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF SetSceneMaintainersParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSceneMaintainers(w, r, key, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14164,6 +15326,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/resource-admins/{level}", wrapper.GetResourceAdmins)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/resource-admins/{level}", wrapper.SetResourceAdmins)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}/maintainers", wrapper.GetSceneMaintainers)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}/maintainers", wrapper.SetSceneMaintainers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/workspaces", wrapper.ListWorkspaces)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/livez", wrapper.GetLiveness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)

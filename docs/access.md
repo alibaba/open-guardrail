@@ -64,3 +64,30 @@ There is no per-Scene quota for Policy creation. An unbound Policy does not
 affect Run selection until a binding or Scene default refers to it. Because
 binding writes can make a Policy effective for a resource, integrations should
 apply their own admission, resource authorization, and rate limits where needed.
+
+## Managing direct grants
+
+In trusted operator mode use GET or PUT under
+`/api/v1alpha1/workspaces/{workspaceId}/` with `?projectId={projectId}`.
+Use `resource-admins/platform`, `resource-admins/workspace`,
+`resource-admins/project`, or `scenes/{key}/maintainers`. Policy grants
+use the existing `policies/{policyId}/maintainers` PUT and policy GET.
+PUT replaces the direct list with 1–100 distinct operator IDs, for example
+`{"maintainers":["alice","bob"]}`. Bootstrap the first platform or workspace
+administrator through trusted provisioning. Only effective administrators
+can read the grant endpoints or replace grants. Changes are audited.
+
+Workspace entries expose `canManage`. Scene and policy responses also expose
+`inherited`, true when access comes exclusively from an ancestor. Read fresh
+values after changing grants. Writes recheck permissions transactionally.
+These fields never confer submission credentials or override source controls.
+
+The shared CLI accepts `scene resource-admins workspace`,
+`scene set-resource-admins workspace alice bob`, `scene admins recovery`,
+`scene set-admins recovery bob` and `policy set-admins pol_example alice`.
+Use the authenticated gateway in trusted mode. Pass the selected workspace
+and project explicitly. Both resources support `rename`. Use `scene delete`
+for scenes and `policy archive` for policies. For `scene set-default-policy`
+pass the scene key, new policy ID and previous ID (or `-` for no previous default).
+
+Direct lists can be empty before bootstrap. For conditional PUT, send the original list in GET order as `expectedMaintainers` or use `--expected-maintainers=alice,bob` in the CLI. A stale list returns HTTP 409. Omit the precondition only for an unconditional replacement.

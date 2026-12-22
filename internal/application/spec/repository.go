@@ -11,8 +11,8 @@ type Repository interface {
 	CanAdmin(context.Context, string, []Target) (bool, error)
 	ListResourceAdmins(context.Context, Target) ([]string, error)
 	ListAdminResources(context.Context, string, ResourceType) ([]string, error)
-	SetResourceAdmins(context.Context, Scope, Target, []string) ([]string, error)
-	SetPolicyMaintainers(context.Context, Scope, string, []string) (Policy, error)
+	ReplaceResourceAdmins(context.Context, Scope, Target, []string, []string) ([]string, error)
+	ReplacePolicyMaintainers(context.Context, Scope, string, []string, []string) (Policy, error)
 	RenamePolicy(context.Context, Scope, string, string) (Policy, error)
 	PutBindingWithOptions(context.Context, Scope, string, Binding, BindingWriteOptions) (Binding, error)
 	DeleteBinding(context.Context, Scope, string, resource.Reference) error

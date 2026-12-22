@@ -118,6 +118,27 @@ func testResourceAdminInheritanceAndIsolation(t *testing.T, driver string) {
 	}
 	sceneAdmin := owner
 	sceneAdmin.ActorID = "scene-admin"
+	scenes, err := service.ListSceneModels(ctx, sceneAdmin)
+	if err != nil || len(scenes) != 2 || scenes[0].Key != "recovery" || !scenes[0].SceneAdmin || scenes[1].SceneAdmin {
+		t.Fatalf("unexpected direct scene grants: %+v %v", scenes, err)
+	}
+	for _, actor := range []string{"scene-admin", "owner", "policy-admin", "project-admin"} {
+		caller := owner
+		caller.ActorID = actor
+		model, err := service.GetSceneModel(ctx, caller, "recovery")
+		if err != nil || model.SceneAdmin != (actor == "scene-admin") {
+			t.Fatalf("unexpected grant for %s: %+v %v", actor, model, err)
+		}
+	}
+	if _, err := service.SetDefaultPolicy(ctx, sceneAdmin, "release", nil, &second.Policy.ID); !errors.Is(err, spec.ErrForbidden) {
+		t.Fatalf("scene admin cleared another scene: %v", err)
+	}
+	if cleared, err := service.SetDefaultPolicy(ctx, sceneAdmin, "recovery", nil, &first.Policy.ID); err != nil || cleared.DefaultPolicyID != nil || !cleared.SceneAdmin {
+		t.Fatalf("scene admin clear: %+v %v", cleared, err)
+	}
+	if restored, err := service.SetDefaultPolicy(ctx, sceneAdmin, "recovery", &first.Policy.ID, nil); err != nil || restored.DefaultPolicyID == nil || *restored.DefaultPolicyID != first.Policy.ID {
+		t.Fatalf("scene admin restore: %+v %v", restored, err)
+	}
 	if _, err := service.SetPolicyMaintainers(ctx, sceneAdmin, first.Policy.ID, []string{"policy-admin"}); err != nil {
 		t.Fatal(err)
 	}

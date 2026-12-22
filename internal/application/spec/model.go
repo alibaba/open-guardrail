@@ -16,6 +16,7 @@ type SceneModel struct {
 	UpdatedAt       *int64            `json:"updatedAt"`
 	Plugins         *resource.Plugins `json:"plugins,omitempty"`
 	Key             string            `json:"key"`
+	SceneAdmin      bool              `json:"sceneAdmin,omitempty"`
 	Name            string            `json:"name"`
 	DefaultPolicyID *string           `json:"defaultPolicyId,omitempty"`
 	RunTTLSeconds   int64             `json:"runTtlSeconds"`

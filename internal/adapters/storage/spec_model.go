@@ -49,7 +49,13 @@ func scanSceneModel(row scanner) (spec.SceneModel, error) {
 	return m, nil
 }
 func (s *Specs) GetSceneModel(ctx context.Context, scope spec.Scope, key string) (spec.SceneModel, error) {
-	return scanSceneModel(s.db.QueryRowContext(ctx, "SELECT "+sceneModelColumns+" FROM scene WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL", scope.WorkspaceID, scope.ProjectID, key))
+	scene, err := scanSceneModel(s.db.QueryRowContext(ctx, "SELECT "+sceneModelColumns+" FROM scene WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL", scope.WorkspaceID, scope.ProjectID, key))
+	if err != nil || scope.Unrestricted || scope.ActorID == "" {
+		return scene, err
+	}
+	target := spec.Target{ResourceType: spec.ResourceScene, ResourceID: scope.ProjectID + ":" + key}
+	scene.SceneAdmin, err = canAdmin(ctx, s.db, scope.ActorID, []spec.Target{target})
+	return scene, err
 }
 func (s *Specs) ListSceneModels(ctx context.Context, scope spec.Scope) ([]spec.SceneModel, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT "+sceneModelColumns+" FROM scene WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND deleted_at IS NULL ORDER BY scene_key", scope.WorkspaceID, scope.ProjectID)
@@ -65,7 +71,25 @@ func (s *Specs) ListSceneModels(ctx context.Context, scope spec.Scope) ([]spec.S
 		}
 		result = append(result, scene)
 	}
-	return result, specError(rows.Err())
+	if err := rows.Err(); err != nil {
+		return nil, specError(err)
+	}
+	if len(result) == 0 || scope.Unrestricted || scope.ActorID == "" {
+		return result, nil
+	}
+	// Fetch direct grants once. Policy maintainers and inherited roles are separate.
+	ids, err := s.ListAdminResources(ctx, scope.ActorID, spec.ResourceScene)
+	if err != nil {
+		return nil, err
+	}
+	grants := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		grants[id] = true
+	}
+	for i := range result {
+		result[i].SceneAdmin = grants[scope.ProjectID+":"+result[i].Key]
+	}
+	return result, nil
 }
 func scanPolicyModel(row scanner) (spec.Policy, error) {
 	var p spec.Policy

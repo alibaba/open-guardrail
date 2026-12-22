@@ -218,4 +218,39 @@ func TestTrustedOperatorUsesRawOperatorID(t *testing.T) {
 	if out := call("PUT", path+"/draft", "100001", map[string]string{"yaml": sampleHTTPSpec}); out.Code != 403 {
 		t.Fatalf("prefixed maintainer unexpectedly authorized bare operator: %d: %s", out.Code, out.Body.String())
 	}
+	adminPath := "/api/v1alpha1/workspaces/default/resource-admins/workspace?projectId=default"
+	payload := map[string]any{"maintainers": []string{"100003"}}
+	if out := call("PUT", adminPath, "100002", payload); out.Code != 403 {
+		t.Fatalf("scene admin escalated: %d", out.Code)
+	}
+	if _, err := models.SetResourceAdmins(ctx, spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "bootstrap", Unrestricted: true},
+		spec.Target{ResourceType: spec.ResourceWorkspace, ResourceID: "default"}, []string{"100003"}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(actor string, manage bool) {
+		t.Helper()
+		out := call("GET", path, actor, nil)
+		var view policyView
+		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &view) != nil || view.CanManage != manage || view.Inherited != manage ||
+			len(view.Maintainers) != 1 || view.Maintainers[0] != "example:100001" {
+			t.Fatalf("invalid access for %s: %s", actor, out.Body.String())
+		}
+	}
+	check("100003", true)
+	stale := map[string]any{"maintainers": []string{"100004"}, "expectedMaintainers": []string{"100001"}}
+	if out := call("PUT", adminPath, "100003", stale); out.Code != 409 {
+		t.Fatalf("stale list accepted: %d", out.Code)
+	}
+	check("100003", true)
+	if out := call("PUT", path+"/maintainers", "100003", stale); out.Code != 409 {
+		t.Fatalf("stale policy list accepted: %d", out.Code)
+	}
+	if out := call("PUT", adminPath, "100003", map[string]any{"maintainers": []string{"100004"}}); out.Code != 200 {
+		t.Fatalf("change admins: %d %s", out.Code, out.Body.String())
+	}
+	check("100003", false)
+	check("100002", true)
+	if out := call("PUT", path+"/draft", "100003", map[string]string{"yaml": sampleHTTPSpec}); out.Code != 403 {
+		t.Fatalf("revoked operator wrote draft: %d", out.Code)
+	}
 }

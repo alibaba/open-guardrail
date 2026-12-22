@@ -161,6 +161,9 @@ func (c *coreCLI) addSceneCommands() {
 	}}
 	clearDefault.Flags().StringVar(&expected, "expected-default", "", "current default Policy ID")
 	scene.AddCommand(create, clearDefault)
+	c.addManagement(scene, "scenes")
+	c.get(scene, "admins <sceneKey>", "/api/v1alpha1/scenes/{}/maintainers", 1)
+	c.get(scene, "resource-admins <level>", "/api/v1alpha1/resource-admins/{}", 1)
 	c.root.AddCommand(scene)
 }
 
@@ -262,6 +265,7 @@ func (c *coreCLI) addPolicyCommands() {
 	activate.Flags().StringVar(&expected, "expected-active", "", "optimistic lock Revision ID")
 	revision.AddCommand(activate)
 	policy.AddCommand(revision)
+	c.addManagement(policy, "policies")
 	c.root.AddCommand(policy)
 }
 

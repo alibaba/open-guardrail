@@ -30,7 +30,7 @@ func isWorkspaceScopedResource(prefix, rest string) bool {
 	if prefix == "/runtime/v1alpha1/" {
 		return rest == "actions:check" || rest == "runs" || strings.HasPrefix(rest, "runs/")
 	}
-	return rest == "scenes" || strings.HasPrefix(rest, "scenes/") ||
+	return strings.HasPrefix(rest, "resource-admins/") || rest == "scenes" || strings.HasPrefix(rest, "scenes/") ||
 		strings.HasPrefix(rest, "policies/") ||
 		strings.HasPrefix(rest, "policy-revisions/") ||
 		rest == "runs" || strings.HasPrefix(rest, "runs/")

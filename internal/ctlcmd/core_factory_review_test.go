@@ -83,3 +83,27 @@ func TestSharedSubmissionRejectsCredentialSymlink(t *testing.T) {
 		t.Fatalf("expected local rejection without request, err=%v requested=%v", err, requested)
 	}
 }
+
+func TestAdminWriteIncludesExpectedList(t *testing.T) {
+	for _, args := range [][]string{
+		{"scene", "set-admins", "deploy", "bob"},
+		{"scene", "set-resource-admins", "workspace", "bob"},
+		{"policy", "set-admins", "pol_example", "bob"},
+	} {
+		var sent string
+		root := NewRootCmd(RootOptions{
+			Name: "guardrailctl",
+			Request: func(_ context.Context, _, _ string, body any, _ bool, _ string) (json.RawMessage, error) {
+				data, err := json.Marshal(body)
+				sent = string(data)
+				return json.RawMessage("{}"), err
+			},
+			Emit:  func(json.RawMessage) error { return nil },
+			Usage: errors.New,
+		})
+		root.SetArgs(append(args, "--expected-maintainers=alice,bob"))
+		if err := root.Execute(); err != nil || sent != `{"expectedMaintainers":["alice","bob"],"maintainers":["bob"]}` {
+			t.Fatalf("%v: %s %v", args, sent, err)
+		}
+	}
+}

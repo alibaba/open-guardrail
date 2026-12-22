@@ -167,7 +167,7 @@ func lockAdminTarget(ctx context.Context, tx *sql.Tx, scope spec.Scope, target s
 	return chain, nil
 }
 
-func setResourceAdmins(ctx context.Context, tx *sql.Tx, driver driverDefinition, scope spec.Scope, target spec.Target, actors []string) ([]string, error) {
+func setResourceAdmins(ctx context.Context, tx *sql.Tx, driver driverDefinition, scope spec.Scope, target spec.Target, actors, expected []string) ([]string, error) {
 	if !spec.ValidMaintainers(actors) || !spec.ValidActorID(scope.ActorID) || !target.Valid() {
 		return nil, spec.ErrInvalid
 	}
@@ -187,6 +187,9 @@ func setResourceAdmins(ctx context.Context, tx *sql.Tx, driver driverDefinition,
 	before, err := listResourceAdmins(ctx, tx, target)
 	if err != nil {
 		return nil, err
+	}
+	if expected != nil && !slices.Equal(before, expected) {
+		return nil, spec.ErrConflict
 	}
 	after := slices.Clone(actors)
 	slices.Sort(after)
@@ -237,12 +240,16 @@ func setResourceAdmins(ctx context.Context, tx *sql.Tx, driver driverDefinition,
 }
 
 func (s *Specs) SetResourceAdmins(ctx context.Context, scope spec.Scope, target spec.Target, actors []string) ([]string, error) {
+	return s.ReplaceResourceAdmins(ctx, scope, target, actors, nil)
+}
+
+func (s *Specs) ReplaceResourceAdmins(ctx context.Context, scope spec.Scope, target spec.Target, actors, expected []string) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, specError(err)
 	}
 	defer tx.Rollback()
-	after, err := setResourceAdmins(ctx, tx, s.driver, scope, target, actors)
+	after, err := setResourceAdmins(ctx, tx, s.driver, scope, target, actors, expected)
 	if err != nil {
 		return nil, err
 	}
@@ -253,12 +260,16 @@ func (s *Specs) SetResourceAdmins(ctx context.Context, scope spec.Scope, target 
 }
 
 func (s *Specs) SetPolicyMaintainers(ctx context.Context, scope spec.Scope, id string, maintainers []string) (spec.Policy, error) {
+	return s.ReplacePolicyMaintainers(ctx, scope, id, maintainers, nil)
+}
+
+func (s *Specs) ReplacePolicyMaintainers(ctx context.Context, scope spec.Scope, id string, maintainers, expected []string) (spec.Policy, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return spec.Policy{}, specError(err)
 	}
 	defer tx.Rollback()
-	after, err := setResourceAdmins(ctx, tx, s.driver, scope, spec.Target{ResourceType: spec.ResourcePolicy, ResourceID: id}, maintainers)
+	after, err := setResourceAdmins(ctx, tx, s.driver, scope, spec.Target{ResourceType: spec.ResourcePolicy, ResourceID: id}, maintainers, expected)
 	if err != nil {
 		return spec.Policy{}, err
 	}
