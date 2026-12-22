@@ -246,7 +246,13 @@
     window.ConsoleUI?.go(scene ? "scenes/" + encodeURIComponent(scene.key) : "scenes", true);
   }
 
+  let deferred = false;
   window.SpecUI = {
+    ensureLoaded() {
+      if (!deferred) return;
+      deferred = false;
+      return action(current => reload(current));
+    },
     async policyName(id) {
       const result = await request("/api/v1alpha1/policies/" + encodeURIComponent(id));
       return result.name;
@@ -267,7 +273,8 @@
         }
       }, true);
     },
-    init() {
+    init({deferLoad = false} = {}) {
+      deferred = deferLoad;
       cancelNavigation();
       generation++; busy = false;
       initialization = publication = null;
@@ -282,6 +289,7 @@
       el("spec-editor").hidden = true; el("spec-message").textContent = "";
       el("spec-message").removeAttribute("data-i18n");
       buttons();
+      if (deferred) return;
       return action(current => reload(current));
     },
   };

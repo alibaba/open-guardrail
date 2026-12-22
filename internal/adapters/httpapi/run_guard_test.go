@@ -70,6 +70,32 @@ func TestRunScopeEnforcesRequestGuards(t *testing.T) {
 			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &creation) != nil || creation.Run.ID == "" {
 				t.Fatalf("create Run returned %d without a Run ID", created.Code)
 			}
+			for _, path := range []string{"/console/overview.json", "/console/runs/" + creation.Run.ID + "/policy-revision"} {
+				page := call(http.MethodGet, path, nil, nil)
+				if namespace != "" {
+					if page.Code != http.StatusNotFound {
+						t.Fatalf("API-only console route %s: %d", path, page.Code)
+					}
+					continue
+				}
+				if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "no-store" {
+					t.Fatalf("console route %s: %d", path, page.Code)
+				}
+				if path == "/console/overview.json" {
+					var snapshot runapp.Overview
+					if json.Unmarshal(page.Body.Bytes(), &snapshot) != nil || len(snapshot.Items) != 1 || snapshot.Items[0].ID != creation.Run.ID || bytes.Contains(page.Body.Bytes(), []byte("changeSet")) {
+						t.Fatal("unexpected overview projection")
+					}
+				} else if !bytes.Contains(page.Body.Bytes(), []byte(`"checkNames":{"readiness":"Recovery readiness"}`)) {
+					t.Fatal("missing frozen check name")
+				}
+				for _, header := range []string{"Origin", "Authorization", "X-Workspace-ID"} {
+					out := call(http.MethodGet, path, nil, func(r *http.Request) { r.Header.Set(header, "other") })
+					if out.Code < 400 || out.Code >= 500 {
+						t.Fatalf("%s with %s returned %d", path, header, out.Code)
+					}
+				}
+			}
 			for _, route := range []struct {
 				method, path string
 				body         any

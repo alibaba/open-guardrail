@@ -42,7 +42,7 @@ func isWorkspaceScopedResource(prefix, rest string) bool {
 func (s *server) withWorkspacePath(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		api := strings.HasPrefix(r.URL.Path, "/api/v1alpha1/") || strings.HasPrefix(r.URL.Path, "/runtime/v1alpha1/")
-		if api && len(r.Header.Values("X-Workspace-ID")) != 0 {
+		if (api || strings.HasPrefix(r.URL.Path, "/console/")) && len(r.Header.Values("X-Workspace-ID")) != 0 {
 			writeError(w, r, http.StatusBadRequest, "WORKSPACE_HEADER_UNSUPPORTED", "Select the workspace in the URL")
 			return
 		}

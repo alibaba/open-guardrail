@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 
 	contract "github.com/alibaba/open-guardrail/api/openapi"
 	runapp "github.com/alibaba/open-guardrail/internal/application/run"
+	specapp "github.com/alibaba/open-guardrail/internal/application/spec"
+	"github.com/alibaba/open-guardrail/internal/domain/spec"
 )
 
 // These adapters implement the generated OpenAPI interface. Routing and required
@@ -135,6 +138,10 @@ func (s *server) SubmitSnapshot(w http.ResponseWriter, r *http.Request, runId st
 }
 
 func (s *server) GetRunPolicyRevision(w http.ResponseWriter, r *http.Request, runId string) {
+	s.runRevision(w, r, runId, false)
+}
+
+func (s *server) runRevision(w http.ResponseWriter, r *http.Request, runId string, console bool) {
 	scope, ok := s.runScope(w, r)
 	if !ok {
 		return
@@ -146,6 +153,24 @@ func (s *server) GetRunPolicyRevision(w http.ResponseWriter, r *http.Request, ru
 	revision, err := s.options.ModelRuns.GetRunPolicyRevision(r.Context(), scope, runId)
 	if err != nil {
 		s.modelRunError(w, r, err)
+		return
+	}
+	if console {
+		// Only label checks from the exact frozen document. Older documents
+		// that no longer validate still retain their original IDs and YAML.
+		names := make(map[string]string)
+		var doc spec.Document
+		canonical, digest, err := spec.Validate(revision.YAML)
+		if err == nil && revision.Digest != nil && digest == *revision.Digest && json.Unmarshal([]byte(canonical), &doc) == nil {
+			for _, check := range doc.Spec.Checks {
+				names[check.ID] = check.DisplayName
+			}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, struct {
+			specapp.PolicyRevision
+			CheckNames map[string]string `json:"checkNames"`
+		}{revision, names})
 		return
 	}
 	writeJSON(w, http.StatusOK, revision)

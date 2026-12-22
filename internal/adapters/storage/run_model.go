@@ -658,6 +658,46 @@ func (s *Runs) RotatePolicySubmissionCredential(ctx context.Context, scope runap
 	return current, nil
 }
 
+// Overview bounds the index walk before checking scene visibility. Do not
+// fetch replacements for deleted scenes or load references, payloads or evidence.
+func (s *Runs) Overview(ctx context.Context, scope runapp.Scope) (runapp.Overview, error) {
+	const limit = 500
+	rows, err := s.db.QueryContext(ctx, `SELECT gr.run_id, gr.scene_key, gr.created_at, gr.deadline_at,
+ gr.status, gr.result_verdict, gr.decision_verdict,
+ EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id
+ AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL)
+ FROM (SELECT workspace_id, project_id, run_id, scene_key, created_at, deadline_at, status,
+ result_verdict, decision_verdict FROM guardrail_run
+ WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1)
+ AND project_id=(SELECT id FROM project WHERE project_id=$2)
+ ORDER BY created_at DESC, run_id DESC LIMIT $3) gr
+ ORDER BY gr.created_at DESC, gr.run_id DESC`, scope.WorkspaceID, scope.ProjectID, limit+1)
+	if err != nil {
+		return runapp.Overview{}, runError(err)
+	}
+	defer rows.Close()
+	out := runapp.Overview{Items: []runapp.ObservationSummary{}}
+	for i := 0; rows.Next(); i++ {
+		if i == limit {
+			out.More = true
+			break
+		}
+		var item runapp.ObservationSummary
+		var visible bool
+		if err := rows.Scan(&item.ID, &item.SceneKey, scanUnixSeconds(&item.CreatedAt), scanUnixSeconds(&item.DeadlineAt),
+			&item.Status, &item.Result, &item.Decision, &visible); err != nil {
+			return runapp.Overview{}, runError(err)
+		}
+		if visible {
+			out.Items = append(out.Items, item)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return runapp.Overview{}, runError(err)
+	}
+	return out, nil
+}
+
 // ListPolicyRuns pages by (created_at,id); overdue OPEN rows are selected as
 // EXPIRED and then persisted before a page is returned. Ordinary pages use
 // one read query; overdue rows share one transaction for their transitions.
