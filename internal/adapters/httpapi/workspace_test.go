@@ -167,6 +167,19 @@ func TestRegisteredWorkspaceIsolation(t *testing.T) {
 	}
 	expect(call("PATCH", "/api/v1alpha1/scenes/recovery", "alice", "default", "", "", map[string]string{"name": " "}), 400)
 	expect(call("PATCH", "/api/v1alpha1/scenes/missing", "alice", "default", "", "", map[string]string{"name": "Missing"}), 404)
+	if _, err := specs.SetResourceAdmins(ctx, spec.Scope{WorkspaceID: "team-sandbox", ProjectID: "team-project", ActorID: "bootstrap", Unrestricted: true},
+		spec.Target{ResourceType: spec.ResourceWorkspace, ResourceID: "team-sandbox"}, []string{"delegate"}); err != nil {
+		t.Fatal(err)
+	}
+	expect(call("GET", "/api/v1alpha1/scenes/recovery/maintainers?projectId=team-project", "delegate", "team-sandbox", "", "", nil), 200)
+	expect(call("GET", "/api/v1alpha1/scenes/recovery/maintainers", "delegate", "default", "", "", nil), 403)
+	expect(call("PATCH", "/api/v1alpha1/scenes/recovery", "delegate", "default", "", "", map[string]string{"name": "Denied"}), 403)
+	expect(call("PATCH", "/api/v1alpha1/scenes/recovery?projectId=team-project", "delegate", "team-sandbox", "", "", map[string]string{"name": "Managed"}), 200)
+	var audited int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE actor_id=$1 AND event_type=$2 AND resource_id=$3", "delegate", "scene_name_changed", "recovery").Scan(&audited); err != nil || audited != 1 {
+		t.Fatalf("delegated rename audit count=%d err=%v", audited, err)
+	}
+
 	// The same key is legal in another workspace.
 	createdScene := call("POST", "/api/v1alpha1/scenes/recovery:initialize", "alice", "shared", "init-open", "", init)
 	expect(createdScene, 201)

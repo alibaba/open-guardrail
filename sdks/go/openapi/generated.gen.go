@@ -428,6 +428,21 @@ func (e UnarchivePolicyParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for SetResourceAdminsParamsXGuardrailCSRF.
+const (
+	SetResourceAdminsParamsXGuardrailCSRFN1 SetResourceAdminsParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the SetResourceAdminsParamsXGuardrailCSRF enum.
+func (e SetResourceAdminsParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case SetResourceAdminsParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeleteSceneParamsXGuardrailCSRF.
 const (
 	DeleteSceneParamsXGuardrailCSRFN1 DeleteSceneParamsXGuardrailCSRF = "1"
@@ -497,6 +512,21 @@ const (
 func (e SetDefaultPolicyParamsXGuardrailCSRF) Valid() bool {
 	switch e {
 	case SetDefaultPolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetSceneMaintainersParamsXGuardrailCSRF.
+const (
+	SetSceneMaintainersParamsXGuardrailCSRFN1 SetSceneMaintainersParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the SetSceneMaintainersParamsXGuardrailCSRF enum.
+func (e SetSceneMaintainersParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case SetSceneMaintainersParamsXGuardrailCSRFN1:
 		return true
 	default:
 		return false
@@ -671,6 +701,11 @@ type CreatePolicyRunRequest struct {
 // Decision defines model for Decision.
 type Decision string
 
+// DirectAdminList defines model for DirectAdminList.
+type DirectAdminList struct {
+	Maintainers []string `json:"maintainers"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Code    string `json:"code"`
@@ -715,7 +750,9 @@ type PluginEndpoint struct {
 // Policy defines model for Policy.
 type Policy struct {
 	ActiveRevisionId *string              `json:"activeRevisionId,omitempty"`
+	CanManage        *bool                `json:"canManage,omitempty"`
 	Id               string               `json:"id"`
+	Inherited        *bool                `json:"inherited,omitempty"`
 	LifecycleState   PolicyLifecycleState `json:"lifecycleState"`
 
 	// Maintainers Direct Policy administrator IDs. The creator receives an initial direct grant. In trusted-operator mode, ancestor administrators also inherit management rights.
@@ -883,6 +920,13 @@ type RenamePolicyRequest struct {
 	Name string `json:"name"`
 }
 
+// ReplaceAdminsRequest defines model for ReplaceAdminsRequest.
+type ReplaceAdminsRequest struct {
+	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
+	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
+	Maintainers         []string  `json:"maintainers"`
+}
+
 // ResourceReference defines model for ResourceReference.
 type ResourceReference struct {
 	Id   string `json:"id"`
@@ -996,16 +1040,22 @@ type SceneKey = string
 
 // SceneModel defines model for SceneModel.
 type SceneModel struct {
+	CanManage *bool `json:"canManage,omitempty"`
+
 	// CreatedAt Unix seconds of Scene creation; null for historical Scenes.
 	CreatedAt *int64 `json:"createdAt"`
 
 	// CreatedBy Authenticated creator; null only when historical attribution is unknown.
 	CreatedBy       *string       `json:"createdBy"`
 	DefaultPolicyId *string       `json:"defaultPolicyId,omitempty"`
+	Inherited       *bool         `json:"inherited,omitempty"`
 	Key             SceneKey      `json:"key"`
 	Name            string        `json:"name"`
 	Plugins         *ScenePlugins `json:"plugins,omitempty"`
 	RunTtlSeconds   int64         `json:"runTtlSeconds"`
+
+	// SceneAdmin The caller has a direct administrator grant for this scene.
+	SceneAdmin *bool `json:"sceneAdmin,omitempty"`
 
 	// UpdatedAt Unix seconds of the last Scene modification; null for historical Scenes.
 	UpdatedAt *int64 `json:"updatedAt"`
@@ -1033,7 +1083,9 @@ type SetDefaultPolicyRequest struct {
 
 // SetPolicyMaintainersRequest defines model for SetPolicyMaintainersRequest.
 type SetPolicyMaintainersRequest struct {
-	Maintainers []string `json:"maintainers"`
+	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
+	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
+	Maintainers         []string  `json:"maintainers"`
 }
 
 // SetPolicySourceRequest defines model for SetPolicySourceRequest.
@@ -1275,6 +1327,15 @@ type UnarchivePolicyParams struct {
 // UnarchivePolicyParamsXGuardrailCSRF defines parameters for UnarchivePolicy.
 type UnarchivePolicyParamsXGuardrailCSRF string
 
+// SetResourceAdminsParams defines parameters for SetResourceAdmins.
+type SetResourceAdminsParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF SetResourceAdminsParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// SetResourceAdminsParamsXGuardrailCSRF defines parameters for SetResourceAdmins.
+type SetResourceAdminsParamsXGuardrailCSRF string
+
 // ListManagedPolicyRunsParams defines parameters for ListManagedPolicyRuns.
 type ListManagedPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
@@ -1360,6 +1421,15 @@ type SetDefaultPolicyParams struct {
 
 // SetDefaultPolicyParamsXGuardrailCSRF defines parameters for SetDefaultPolicy.
 type SetDefaultPolicyParamsXGuardrailCSRF string
+
+// SetSceneMaintainersParams defines parameters for SetSceneMaintainers.
+type SetSceneMaintainersParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF SetSceneMaintainersParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// SetSceneMaintainersParamsXGuardrailCSRF defines parameters for SetSceneMaintainers.
+type SetSceneMaintainersParamsXGuardrailCSRF string
 
 // CreatePolicyParams defines parameters for CreatePolicy.
 type CreatePolicyParams struct {
@@ -1462,6 +1532,9 @@ type PublishPolicyRevisionJSONRequestBody = PublishPolicyRevisionRequest
 // SetPolicySourceJSONRequestBody defines body for SetPolicySource for application/json ContentType.
 type SetPolicySourceJSONRequestBody = SetPolicySourceRequest
 
+// SetResourceAdminsJSONRequestBody defines body for SetResourceAdmins for application/json ContentType.
+type SetResourceAdminsJSONRequestBody = ReplaceAdminsRequest
+
 // SetSceneTTLJSONRequestBody defines body for SetSceneTTL for application/json ContentType.
 type SetSceneTTLJSONRequestBody = SetSceneTTLRequest
 
@@ -1470,6 +1543,9 @@ type PutBindingJSONRequestBody = PutBindingRequest
 
 // SetDefaultPolicyJSONRequestBody defines body for SetDefaultPolicy for application/json ContentType.
 type SetDefaultPolicyJSONRequestBody = SetDefaultPolicyRequest
+
+// SetSceneMaintainersJSONRequestBody defines body for SetSceneMaintainers for application/json ContentType.
+type SetSceneMaintainersJSONRequestBody = ReplaceAdminsRequest
 
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = CreatePolicyRequest

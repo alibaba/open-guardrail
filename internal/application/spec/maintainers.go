@@ -34,12 +34,16 @@ func (p Policy) CanMaintain(actor string) bool {
 
 // The repository checks the current list while holding the Policy write lock.
 func (s *Service) SetPolicyMaintainers(ctx context.Context, scope Scope, id string, maintainers []string) (Policy, error) {
+	return s.ReplacePolicyMaintainers(ctx, scope, id, maintainers, nil)
+}
+
+func (s *Service) ReplacePolicyMaintainers(ctx context.Context, scope Scope, id string, maintainers, expected []string) (Policy, error) {
 	if !ValidMaintainers(maintainers) {
 		return Policy{}, ErrInvalid
 	}
 	maintainers = slices.Clone(maintainers)
 	slices.Sort(maintainers)
-	return s.repository.SetPolicyMaintainers(ctx, scope, id, maintainers)
+	return s.repository.ReplacePolicyMaintainers(ctx, scope, id, maintainers, expected)
 }
 
 func (s *Service) CanAdmin(ctx context.Context, scope Scope, chain []Target) (bool, error) {
@@ -58,5 +62,10 @@ func (s *Service) ListAdminResources(ctx context.Context, actorID string, resour
 }
 
 func (s *Service) SetResourceAdmins(ctx context.Context, scope Scope, target Target, actors []string) ([]string, error) {
-	return s.repository.SetResourceAdmins(ctx, scope, target, actors)
+	return s.ReplaceResourceAdmins(ctx, scope, target, actors, nil)
+}
+
+// A non-nil expected list is the exact ordered list returned by the previous read.
+func (s *Service) ReplaceResourceAdmins(ctx context.Context, scope Scope, target Target, actors, expected []string) ([]string, error) {
+	return s.repository.ReplaceResourceAdmins(ctx, scope, target, actors, expected)
 }

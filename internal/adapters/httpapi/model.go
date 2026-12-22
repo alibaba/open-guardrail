@@ -130,7 +130,12 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, scenes)
+		views, err := s.sceneViews(r, scope, scenes)
+		if err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, views)
 		return
 	}
 	if !strings.HasPrefix(path, "/") {
@@ -163,7 +168,16 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 		if created {
 			status = http.StatusCreated
 		}
-		writeJSON(w, status, result)
+		views, err := s.sceneViews(r, scope, []spec.SceneModel{result.Scene})
+		if err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		writeJSON(w, status, struct {
+			spec.InitializedScene
+			Scene  sceneView  `json:"scene"`
+			Policy policyView `json:"policy"`
+		}{result, views[0], policyView{result.Policy, views[0].CanManage || result.Policy.CanMaintain(scope.ActorID), views[0].CanManage && !scope.Unrestricted && !result.Policy.CanMaintain(scope.ActorID)}})
 		return
 	}
 	if strings.HasSuffix(path, "/policies") {
@@ -179,7 +193,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 				s.modelSpecError(w, r, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, policies)
+			s.writePolicies(w, r, scope, http.StatusOK, policies, false)
 		case http.MethodPost:
 			if !validModelKey(modelKey(r)) {
 				s.modelSpecError(w, r, spec.ErrInvalid)
@@ -202,7 +216,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			if created {
 				status = http.StatusCreated
 			}
-			writeJSON(w, status, policy)
+			s.writePolicies(w, r, scope, status, []spec.Policy{policy}, true)
 		default:
 			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")
 		}
@@ -229,7 +243,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, scene)
+		s.writeScene(w, r, scope, scene)
 		return
 	}
 	if !modelSceneKey.MatchString(path) {
@@ -243,7 +257,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, scene)
+		s.writeScene(w, r, scope, scene)
 	case http.MethodDelete:
 		if err := s.options.ModelSpecs.DeleteScene(r.Context(), scope, path); err != nil {
 			s.modelSpecError(w, r, err)
@@ -265,7 +279,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 				s.modelSpecError(w, r, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, scene)
+			s.writeScene(w, r, scope, scene)
 			return
 		}
 		scene, err := s.options.ModelSpecs.UpdateScene(r.Context(), scope, path, in.RunTtlSeconds, in.Plugins)
@@ -273,7 +287,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, scene)
+		s.writeScene(w, r, scope, scene)
 	default:
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")
 	}
@@ -305,7 +319,7 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	}
 	parts := strings.Split(path, "/")
@@ -320,7 +334,7 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodPatch {
@@ -333,7 +347,7 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	}
 	if len(parts) != 2 {
@@ -354,14 +368,14 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	case "maintainers":
 		if r.Method != http.MethodPut {
 			break
 		}
 		var in contract.SetPolicyMaintainersRequest
-		if !s.decodeModel(w, r, &in, 16384, "maintainers") {
+		if !s.decodeModel(w, r, &in, 32768, "maintainers") {
 			return
 		}
 		if s.options.TrustedOperatorNamespace != "" {
@@ -372,12 +386,16 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		p, err := s.options.ModelSpecs.SetPolicyMaintainers(r.Context(), scope, id, in.Maintainers)
+		var expected []string
+		if in.ExpectedMaintainers != nil {
+			expected = *in.ExpectedMaintainers
+		}
+		p, err := s.options.ModelSpecs.ReplacePolicyMaintainers(r.Context(), scope, id, in.Maintainers, expected)
 		if err != nil {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	case "draft":
 		if r.Method == http.MethodGet {
@@ -475,7 +493,7 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
 		return
 	}
 	writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")

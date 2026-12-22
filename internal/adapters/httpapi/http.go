@@ -88,7 +88,8 @@ func hideUnconfiguredRoutes(next http.Handler, options Options) http.Handler {
 		// must run before generated parameter validation so disabled features stay
 		// hidden as 404 even when a future endpoint adds required headers.
 		auditRoute := r.URL.Path == "/api/v1alpha1/audit-events"
-		specRoute := strings.HasPrefix(r.URL.Path, "/api/v1alpha1/scenes") ||
+		specRoute := strings.HasPrefix(r.URL.Path, "/api/v1alpha1/resource-admins/") ||
+			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/scenes") ||
 			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/policies/") ||
 			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/policy-revisions/")
 		runRoute := r.URL.Path == "/runtime/v1alpha1/actions:check" || r.URL.Path == "/runtime/v1alpha1/runs" || strings.HasPrefix(r.URL.Path, "/runtime/v1alpha1/runs/") ||
