@@ -22,7 +22,7 @@ type actionClock struct {
 	now int64
 }
 
-func (r actionClock) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input runapp.PolicyRunCreateInput) (runapp.PolicyRun, bool, error) {
+func (r actionClock) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input runapp.PolicyRunCreateInput) (runapp.PolicyRun, bool, string, error) {
 	input.Now = r.now
 	return r.Runs.CreatePolicyRun(ctx, scope, input)
 }

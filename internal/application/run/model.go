@@ -24,6 +24,7 @@ type PolicyRun struct {
 	PolicyRevisionID   string                  `json:"policyRevisionId"`
 	SpecDigest         string                  `json:"specDigest"`
 	Status             string                  `json:"status"`
+	Enforcement        string                  `json:"enforcement,omitempty"`
 	ChangeSetJSON      json.RawMessage         `json:"changeSet"`
 	ChangeSetDigest    string                  `json:"changeSetDigest"`
 	RunTTLSeconds      int64                   `json:"runTtlSeconds"`
@@ -50,6 +51,7 @@ type PolicyRunSummary struct {
 	PolicyRevisionID   string                  `json:"policyRevisionId"`
 	SpecDigest         string                  `json:"specDigest"`
 	Status             string                  `json:"status"`
+	Enforcement        string                  `json:"enforcement,omitempty"`
 	ChangeSetDigest    string                  `json:"changeSetDigest"`
 	RunTTLSeconds      int64                   `json:"runTtlSeconds"`
 	DeadlineAt         int64                   `json:"deadlineAt"`
@@ -66,7 +68,7 @@ type PolicyRunSummary struct {
 func (r PolicyRun) Summary() PolicyRunSummary {
 	return PolicyRunSummary{
 		CreatedBy: r.CreatedBy, References: r.References, ID: r.ID, BusinessID: r.BusinessID, SceneKey: r.SceneKey, PolicyID: r.PolicyID, PolicyRevisionID: r.PolicyRevisionID,
-		SpecDigest: r.SpecDigest, Status: r.Status, ChangeSetDigest: r.ChangeSetDigest,
+		SpecDigest: r.SpecDigest, Status: r.Status, Enforcement: r.Enforcement, ChangeSetDigest: r.ChangeSetDigest,
 		RunTTLSeconds: r.RunTTLSeconds, DeadlineAt: r.DeadlineAt, LatestSubmissionNo: r.LatestSubmissionNo,
 		FinalSubmissionID: r.FinalSubmissionID, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt,
 		ExpiredAt: r.ExpiredAt, Result: r.Result, Decision: r.Decision, DecisionExpiresAt: r.DecisionExpiresAt,

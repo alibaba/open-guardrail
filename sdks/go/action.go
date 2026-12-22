@@ -46,10 +46,13 @@ func (c *Client) CheckAction(ctx context.Context, req CheckActionRequest, opts *
 
 func (out *ActionCheckResult) validate(scene, businessID string) error {
 	if out.Outcome == openapi.ActionCheckNotEnabled {
-		if out.Run != nil || out.PolicyRevision != nil || out.SubmissionCredential != nil || out.FinalSubmission != nil || out.SubmissionUrl != nil || out.Replayed {
+		if out.Run != nil || out.PolicyRevision != nil || out.SubmissionCredential != nil || out.FinalSubmission != nil || out.SubmissionUrl != nil || out.Enforcement != nil || out.Replayed {
 			return fmt.Errorf("open-guardrail: inconsistent disabled action response")
 		}
 		return nil
+	}
+	if out.Enforcement != nil && !out.Enforcement.Valid() {
+		return fmt.Errorf("open-guardrail: unknown action enforcement %q", *out.Enforcement)
 	}
 	run := out.Run
 	if run == nil || run.Id == "" || run.SceneKey != scene || run.BusinessId == nil || *run.BusinessId != businessID {
@@ -120,6 +123,25 @@ func (r *ActionCheckResult) NeedsEvidence() bool {
 	return r != nil && r.Outcome == openapi.ActionCheckNeedEvidence
 }
 func (r *ActionCheckResult) IsDenied() bool { return r != nil && r.Outcome == openapi.ActionCheckDeny }
+
+// EffectiveEnforcement returns the active enforcement mode for this check.
+// Missing or unrecognized values fail closed to ENFORCE.
+func (r *ActionCheckResult) EffectiveEnforcement() openapi.Enforcement {
+	if r != nil && r.Enforcement != nil && *r.Enforcement == openapi.AUDIT {
+		return openapi.AUDIT
+	}
+	return openapi.ENFORCE
+}
+
+// IsAuditDeny reports true only when Outcome is DENY and effective enforcement is AUDIT.
+func (r *ActionCheckResult) IsAuditDeny() bool {
+	return r.IsDenied() && r.EffectiveEnforcement() == openapi.AUDIT
+}
+
+// ShouldBlock reports true when Outcome is DENY and effective enforcement is not AUDIT.
+func (r *ActionCheckResult) ShouldBlock() bool {
+	return r.IsDenied() && r.EffectiveEnforcement() != openapi.AUDIT
+}
 
 // IsAllowed rechecks expiry at use time. There is no clock-skew grace period.
 func (r *ActionCheckResult) IsAllowed() bool {

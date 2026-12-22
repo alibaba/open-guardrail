@@ -40,8 +40,9 @@ type InitializationInput struct {
 }
 
 type InitializationOptions struct {
-	Plugins      *resource.Plugins
-	SetAsDefault bool
+	Plugins            *resource.Plugins
+	DefaultEnforcement string
+	SetAsDefault       bool
 }
 
 type PublicationOptions struct {
@@ -98,6 +99,12 @@ func (s *Service) InitializeSceneWithOptions(ctx context.Context, scope Scope, s
 		return InitializedScene{}, false, err
 	}
 	request := sceneKey + "\n" + sceneName + "\n" + policyName + "\n" + canonical
+	if options.DefaultEnforcement != "" {
+		if !options.SetAsDefault || !ValidEnforcement(options.DefaultEnforcement) {
+			return InitializedScene{}, false, ErrInvalid
+		}
+		request += "\ndefaultEnforcement=" + options.DefaultEnforcement
+	}
 	if !options.SetAsDefault {
 		request += "\nsetAsDefault=false"
 	}

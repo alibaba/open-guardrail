@@ -157,8 +157,16 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, spec.ErrInvalid)
 			return
 		}
+		var mode string
+		if in.DefaultEnforcement != nil {
+			if !in.DefaultEnforcement.Valid() {
+				s.modelSpecError(w, r, spec.ErrInvalid)
+				return
+			}
+			mode = string(*in.DefaultEnforcement)
+		}
 		result, created, err := s.options.ModelSpecs.InitializeSceneWithOptions(r.Context(), scope, key, in.Name, in.DefaultPolicyName, in.Yaml, modelKey(r), spec.InitializationOptions{
-			Plugins: in.Plugins, SetAsDefault: *in.SetAsDefault,
+			DefaultEnforcement: mode, Plugins: in.Plugins, SetAsDefault: *in.SetAsDefault,
 		})
 		if err != nil {
 			s.modelSpecError(w, r, err)
@@ -229,6 +237,16 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 		if !s.decodeModel(w, r, &fields, 4096) {
 			return
 		}
+		var mode []string
+		if raw, ok := fields["defaultEnforcement"]; ok {
+			var value string
+			if json.Unmarshal(raw, &value) != nil || !spec.ValidEnforcement(value) {
+				s.modelSpecError(w, r, spec.ErrInvalid)
+				return
+			}
+			mode = append(mode, value)
+			delete(fields, "defaultEnforcement")
+		}
 		var in contract.SetDefaultPolicyRequest
 		if !modelSceneKey.MatchString(sceneKey) || len(fields) != 2 ||
 			json.Unmarshal(fields["policyId"], &in.PolicyId) != nil ||
@@ -238,7 +256,7 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			s.modelSpecError(w, r, spec.ErrInvalid)
 			return
 		}
-		scene, err := s.options.ModelSpecs.SetDefaultPolicy(r.Context(), scope, sceneKey, in.PolicyId, in.ExpectedDefaultPolicyId)
+		scene, err := s.options.ModelSpecs.SetDefaultPolicy(r.Context(), scope, sceneKey, in.PolicyId, in.ExpectedDefaultPolicyId, mode...)
 		if err != nil {
 			s.modelSpecError(w, r, err)
 			return
@@ -717,7 +735,7 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		}
 		limit = n
 	}
-	scene, businessID, status, result := query.Get("sceneKey"), query.Get("businessId"), query.Get("status"), query.Get("result")
+	scene, businessID, status, result, enforcement := query.Get("sceneKey"), query.Get("businessId"), query.Get("status"), query.Get("result"), query.Get("enforcement")
 	createdBy := query.Get("createdBy")
 	if createdBy != "" && !spec.ValidActorID(createdBy) {
 		s.modelRunError(w, r, runapp.ErrInvalid)
@@ -746,6 +764,10 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		s.modelRunError(w, r, runapp.ErrInvalid)
 		return
 	}
+	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
+		s.modelRunError(w, r, runapp.ErrInvalid)
+		return
+	}
 	cursor := modelRunCursor{}
 	if raw := query.Get("cursor"); raw != "" {
 		data, err := base64.RawURLEncoding.DecodeString(raw)
@@ -754,7 +776,7 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 			return
 		}
 	}
-	items, more, err := s.options.ModelRuns.List(r.Context(), scope, scene, businessID, status, result, createdBy, referenceKind, referenceID, limit, cursor.CreatedAt, cursor.ID)
+	items, more, err := s.options.ModelRuns.List(r.Context(), scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, limit, cursor.CreatedAt, cursor.ID)
 	if err != nil {
 		s.modelRunError(w, r, err)
 		return
@@ -765,7 +787,7 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		Total      *int64                    `json:"total,omitempty"`
 	}{Items: items}
 	if includeTotal == "true" {
-		total, err := s.options.ModelRuns.Count(r.Context(), scope, scene, businessID, status, result, createdBy, referenceKind, referenceID)
+		total, err := s.options.ModelRuns.Count(r.Context(), scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID)
 		if err != nil {
 			s.modelRunError(w, r, err)
 			return

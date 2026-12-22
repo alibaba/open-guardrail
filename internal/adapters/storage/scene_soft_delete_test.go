@@ -55,7 +55,7 @@ func TestSceneSoftDeleteHidesAssociatedRecords(t *testing.T) {
 			runScope := runapp.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "admin", SubmissionCredentialHash: strings.Repeat("a", 64)}
 			digest := strings.Repeat("a", 64)
 			input := runapp.PolicyRunCreateInput{SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: digest, IdempotencyKey: "run-1", RequestDigest: digest, SubmissionTokenHash: digest, Now: 1000}
-			run, _, err := runs.CreatePolicyRun(ctx, runScope, input)
+			run, _, _, err := runs.CreatePolicyRun(ctx, runScope, input)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +97,7 @@ func TestSceneSoftDeleteHidesAssociatedRecords(t *testing.T) {
 			if _, err := specs.GetPolicyRevision(ctx, scope, initialized.Revision.ID); !errors.Is(err, spec.ErrNotFound) {
 				t.Fatalf("revision detail: %v", err)
 			}
-			if page, _, err := runs.ListPolicyRuns(ctx, runScope, "", "", "", "", "", "", "", 20, 0, "", 1000); err != nil || len(page) != 0 {
+			if page, _, err := runs.ListPolicyRuns(ctx, runScope, "", "", "", "", "", "", "", "", 20, 0, "", 1000); err != nil || len(page) != 0 {
 				t.Fatalf("runs=%v err=%v", page, err)
 			}
 			if _, err := runs.GetPolicyRun(ctx, runScope, run.ID); !errors.Is(err, runapp.ErrNotFound) {
@@ -123,7 +123,7 @@ func TestSceneSoftDeleteHidesAssociatedRecords(t *testing.T) {
 				t.Fatalf("scene key reused: %v", err)
 			}
 			input.IdempotencyKey = "run-2"
-			if _, _, err := runs.CreatePolicyRun(ctx, runScope, input); !errors.Is(err, runapp.ErrNotFound) {
+			if _, _, _, err := runs.CreatePolicyRun(ctx, runScope, input); !errors.Is(err, runapp.ErrNotFound) {
 				t.Fatalf("new run: %v", err)
 			}
 			if err := specs.DeleteScene(ctx, scope, "recovery"); !errors.Is(err, spec.ErrNotFound) {

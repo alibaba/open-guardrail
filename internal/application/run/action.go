@@ -27,6 +27,7 @@ type CheckActionResult struct {
 	Reasons              []string                    `json:"reasons,omitempty"`
 	Outcome              string                      `json:"outcome"`
 	Replayed             bool                        `json:"replayed"`
+	Enforcement          string                      `json:"enforcement,omitempty"`
 	Run                  *PolicyRun                  `json:"run,omitempty"`
 	PolicyRevision       *spec.PolicyRevision        `json:"policyRevision,omitempty"`
 	FinalSubmission      *StoredSubmission           `json:"finalSubmission,omitempty"`
@@ -49,7 +50,7 @@ func (s *Service) CheckAction(ctx context.Context, scope Scope, input CheckActio
 	if s.scenePlugins == nil {
 		return CheckActionResult{}, ErrUnavailable
 	}
-	run, created, token, err := s.create(ctx, scope, CreateInput{
+	result, err := s.create(ctx, scope, CreateInput{
 		SceneKey: input.SceneKey, BusinessID: input.BusinessID, Resources: input.Resources,
 		References: input.References, ChangeSet: input.ChangeSet,
 	}, true)
@@ -62,7 +63,10 @@ func (s *Service) CheckAction(ctx context.Context, scope Scope, input CheckActio
 	if err != nil {
 		return CheckActionResult{}, err
 	}
-	return s.actionResult(ctx, scope, run, !created, token)
+	if result.enforcement == "" {
+		result.enforcement = spec.EnforcementEnforce
+	}
+	return s.actionResult(ctx, scope, result)
 }
 
 func (run PolicyRun) ActionValid(now int64) bool {
@@ -70,8 +74,9 @@ func (run PolicyRun) ActionValid(now int64) bool {
 		(run.Status == "FINISHED" && run.DecisionExpiresAt != nil && *run.DecisionExpiresAt > now)
 }
 
-func (s *Service) actionResult(ctx context.Context, scope Scope, run PolicyRun, reused bool, token string) (CheckActionResult, error) {
-	out := CheckActionResult{Outcome: "DENY", Replayed: reused, Run: &run}
+func (s *Service) actionResult(ctx context.Context, scope Scope, result createResult) (CheckActionResult, error) {
+	run := result.run
+	out := CheckActionResult{Outcome: "DENY", Replayed: !result.created, Enforcement: result.enforcement, Run: &run}
 
 	if run.Status == "OPEN" {
 		revision, err := s.repository.GetRunPolicyRevision(ctx, scope, run.ID)
@@ -84,8 +89,8 @@ func (s *Service) actionResult(ctx context.Context, scope Scope, run PolicyRun, 
 
 		out.Outcome = "NEED_EVIDENCE"
 		out.PolicyRevision = &revision
-		if token != "" {
-			out.SubmissionCredential = &ActionSubmissionCredential{RunID: run.ID, Token: token, ExpiresAt: run.DeadlineAt}
+		if result.token != "" {
+			out.SubmissionCredential = &ActionSubmissionCredential{RunID: run.ID, Token: result.token, ExpiresAt: run.DeadlineAt}
 		}
 	} else if run.Status == "FINISHED" {
 		if run.FinalSubmissionID == nil {

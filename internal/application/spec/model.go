@@ -10,16 +10,17 @@ import (
 var ErrSceneAlreadyInitialized = errors.New("scene already initialized")
 
 type SceneModel struct {
-	CreatedBy       *string           `json:"createdBy"`
-	CreatedAt       *int64            `json:"createdAt"`
-	UpdatedBy       *string           `json:"updatedBy"`
-	UpdatedAt       *int64            `json:"updatedAt"`
-	Plugins         *resource.Plugins `json:"plugins,omitempty"`
-	Key             string            `json:"key"`
-	SceneAdmin      bool              `json:"sceneAdmin,omitempty"`
-	Name            string            `json:"name"`
-	DefaultPolicyID *string           `json:"defaultPolicyId,omitempty"`
-	RunTTLSeconds   int64             `json:"runTtlSeconds"`
+	CreatedBy          *string           `json:"createdBy"`
+	CreatedAt          *int64            `json:"createdAt"`
+	UpdatedBy          *string           `json:"updatedBy"`
+	UpdatedAt          *int64            `json:"updatedAt"`
+	Plugins            *resource.Plugins `json:"plugins,omitempty"`
+	Key                string            `json:"key"`
+	SceneAdmin         bool              `json:"sceneAdmin,omitempty"`
+	Name               string            `json:"name"`
+	DefaultEnforcement string            `json:"defaultEnforcement,omitempty"`
+	DefaultPolicyID    *string           `json:"defaultPolicyId,omitempty"`
+	RunTTLSeconds      int64             `json:"runTtlSeconds"`
 }
 type Policy struct {
 	ID               string   `json:"id"`

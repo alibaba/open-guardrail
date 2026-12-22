@@ -106,7 +106,7 @@ func TestBindingSelectionAndRunIsolation(t *testing.T) {
 			// group allow application bindings to be considered.
 			repository := resource.Reference{Kind: "repository", ID: "team/repo"}
 			put(spec.Binding{Resource: repository, PolicyID: initial.Policy.ID})
-			selected, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{SceneKey: "recovery", ResourceGroups: [][]resource.Reference{{repository}, {ref}}, ChangeSetJSON: "{}", ChangeSetDigest: follow.ChangeSetDigest, IdempotencyKey: "ranked", RequestDigest: modelDigest("ranked"), SubmissionTokenHash: modelDigest("synthetic"), Now: follow.CreatedAt})
+			selected, _, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{SceneKey: "recovery", ResourceGroups: [][]resource.Reference{{repository}, {ref}}, ChangeSetJSON: "{}", ChangeSetDigest: follow.ChangeSetDigest, IdempotencyKey: "ranked", RequestDigest: modelDigest("ranked"), SubmissionTokenHash: modelDigest("synthetic"), Now: follow.CreatedAt})
 			if err != nil || selected.PolicyID != initial.Policy.ID {
 				t.Fatalf("precedence: %+v %v", selected, err)
 			}
@@ -212,6 +212,9 @@ func TestSpecCreationBindingIsAtomicAndIdempotent(t *testing.T) {
 				t.Fatalf("bindings: %+v %v", bindings, err)
 			}
 			for _, b := range bindings.Items {
+				if b.Enforcement != spec.EnforcementAudit {
+					t.Fatalf("new binding must observe: %+v", b)
+				}
 				if b.Resource == repo && b.PolicyID != initial.Policy.ID {
 					t.Fatal("creation replaced an existing binding")
 				}

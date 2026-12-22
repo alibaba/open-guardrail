@@ -16,8 +16,8 @@ import (
 )
 
 type bindingOptions struct {
-	server, scene, kind, resourceID, policyID, revisionID, after string
-	limit                                                        int
+	server, scene, kind, resourceID, policyID, revisionID, enforcement, after string
+	limit                                                                     int
 }
 
 func runBinding(args []string, out io.Writer) error {
@@ -76,6 +76,12 @@ func runBinding(args []string, out io.Writer) error {
 	if opts.revisionID != "" {
 		body.PolicyRevisionId = &opts.revisionID
 	}
+	expectedEnforcement := contract.ENFORCE
+	if opts.enforcement != "" {
+		enforcement := contract.Enforcement(opts.enforcement)
+		body.Enforcement = &enforcement
+		expectedEnforcement = enforcement
+	}
 	result, err := client.generated.PutBindingWithResponse(ctx, opts.scene, opts.kind, opts.resourceID, &contract.PutBindingParams{XGuardrailCSRF: "1"}, body, preserveBindingResourceID(opts))
 	if err != nil {
 		return transportError(err, true)
@@ -83,7 +89,11 @@ func runBinding(args []string, out io.Writer) error {
 	if err = validateResponse(result, sceneResponseLimit, "Binding update", true); err != nil {
 		return err
 	}
-	if result.StatusCode() != http.StatusOK || result.JSON200 == nil || result.JSON200.Resource.Kind != opts.kind || result.JSON200.Resource.Id != opts.resourceID || result.JSON200.PolicyId != opts.policyID || !sameOptionalString(result.JSON200.PolicyRevisionId, body.PolicyRevisionId) {
+	actualEnforcement := contract.ENFORCE
+	if result.JSON200 != nil && result.JSON200.Enforcement != nil {
+		actualEnforcement = *result.JSON200.Enforcement
+	}
+	if result.StatusCode() != http.StatusOK || result.JSON200 == nil || result.JSON200.Resource.Kind != opts.kind || result.JSON200.Resource.Id != opts.resourceID || result.JSON200.PolicyId != opts.policyID || !sameOptionalString(result.JSON200.PolicyRevisionId, body.PolicyRevisionId) || !actualEnforcement.Valid() || (body.Enforcement != nil && actualEnforcement != expectedEnforcement) {
 		return internalError("invalid Binding response")
 	}
 	return json.NewEncoder(out).Encode(result.JSON200)
@@ -105,6 +115,7 @@ func parseBindingOptions(command string, args []string, out io.Writer) (bindingO
 	if command == "put" {
 		flags.StringVar(&opts.policyID, "policy-id", "", "Policy in this Scene")
 		flags.StringVar(&opts.revisionID, "revision-id", "", "optional published Revision; omit to follow the Policy active Revision")
+		flags.StringVar(&opts.enforcement, "enforcement", "", "optional enforcement mode: AUDIT (new bindings) or ENFORCE; omit to preserve an existing mode")
 	}
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -138,6 +149,9 @@ func parseBindingOptions(command string, args []string, out io.Writer) (bindingO
 	}
 	if command == "put" && (!validRunResourceID.MatchString(opts.policyID) || (opts.revisionID != "" && !validRunResourceID.MatchString(opts.revisionID))) {
 		return opts, usageError("--policy-id and optional --revision-id must be valid identifiers")
+	}
+	if command == "put" && opts.enforcement != "" && opts.enforcement != string(contract.ENFORCE) && opts.enforcement != string(contract.AUDIT) {
+		return opts, usageError("--enforcement must be ENFORCE or AUDIT")
 	}
 	return opts, nil
 }
