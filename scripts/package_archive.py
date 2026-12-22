@@ -34,17 +34,18 @@ PUBLIC_REQUIRED = ("LICENSE", "NOTICE", "SECURITY.md", "CODE_OF_CONDUCT.md",
 BINARIES = ("open-guardrail", "guardrailctl", "guardrailctl-hook", "guardrailctl-pack", "guardrailctl-mcp")
 PUBLIC_REFERENCE_PATTERNS = (rb"[.](?:internal|corp)(?![A-Za-z0-9-])",)
 def forbidden_references(rules_file=None):
-    patterns = list(PUBLIC_REFERENCE_PATTERNS)
+    patterns = [rb"(?i:" + pattern + rb")" for pattern in PUBLIC_REFERENCE_PATTERNS]
     if rules_file is not None:
         for _, kind, value in parse_reference_rules(rules_file):
             marker = re.escape(value.encode("utf-8"))
-            if kind == "word":
-                patterns.append(rb"(?<![A-Za-z0-9])" + marker + rb"(?![A-Za-z0-9])")
+            if kind in ("word", "exact"):
+                pattern = rb"(?<![A-Za-z0-9])" + marker + rb"(?![A-Za-z0-9])"
             elif kind == "prefix":
-                patterns.append(rb"(?<![A-Za-z0-9])" + marker)
+                pattern = rb"(?<![A-Za-z0-9])" + marker
             else:
-                patterns.append(rb"(?<![A-Za-z0-9-])" + marker + rb"(?![A-Za-z0-9-])")
-    return re.compile(b"|".join(patterns), re.I)
+                pattern = rb"(?<![A-Za-z0-9-])" + marker + rb"(?![A-Za-z0-9-])"
+            patterns.append(pattern if kind == "exact" else rb"(?i:" + pattern + rb")")
+    return re.compile(b"|".join(patterns))
 
 
 def tracked_assets(root, public=False, rules_file=None):
