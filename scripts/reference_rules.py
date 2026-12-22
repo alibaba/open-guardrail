@@ -9,7 +9,7 @@ def parse_reference_rules(path):
             continue
         kind, separator, value = line.partition(":")
         value = value.strip()
-        if (not separator or kind not in ("word", "prefix", "domain") or not value
+        if (not separator or kind not in ("word", "exact", "prefix", "domain") or not value
                 or any(ord(char) < 32 for char in value)):
             raise ValueError(f"invalid reference rule at line {number}")
         rules.append((number, kind, value))
