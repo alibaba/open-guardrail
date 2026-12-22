@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alibaba/open-guardrail/extension/resource"
+	"github.com/alibaba/open-guardrail/internal/application/spec"
 	opaque "github.com/alibaba/open-guardrail/internal/application/token"
 	rundomain "github.com/alibaba/open-guardrail/internal/domain/run"
 )
@@ -55,16 +56,24 @@ func (s *Service) Create(ctx context.Context, scope Scope, input CreateInput) (P
 	if strings.HasPrefix(strings.ToLower(input.IdempotencyKey), ActionKeyPrefix) {
 		return PolicyRun{}, false, "", ErrInvalid
 	}
-	return s.create(ctx, scope, input, false)
+	result, err := s.create(ctx, scope, input, false)
+	return result.run, result.created, result.token, err
 }
 
-func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, actionCheck bool) (PolicyRun, bool, string, error) {
+type createResult struct {
+	run         PolicyRun
+	created     bool
+	token       string
+	enforcement string
+}
+
+func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, actionCheck bool) (createResult, error) {
 	if input.RevisionID != nil && !scope.CanSelectRevision {
-		return PolicyRun{}, false, "", ErrUnauthorized
+		return createResult{}, ErrUnauthorized
 	}
 	canonical, digest, err := rundomain.Canonicalize(input.ChangeSet)
 	if err != nil {
-		return PolicyRun{}, false, "", ErrInvalid
+		return createResult{}, ErrInvalid
 	}
 	revisionID := ""
 	if input.RevisionID != nil {
@@ -73,7 +82,7 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 	groups := [][]resource.Reference{}
 	if len(input.Resources) > 0 {
 		if input.RevisionID != nil {
-			return PolicyRun{}, false, "", ErrInvalid
+			return createResult{}, ErrInvalid
 		}
 		refs := slices.Clone(input.Resources)
 		slices.SortFunc(refs, func(a, b resource.Reference) int {
@@ -85,11 +94,11 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 		input.Resources = refs
 		groups = append(groups, refs)
 		if !(resource.Resolution{Groups: groups}).Valid() {
-			return PolicyRun{}, false, "", ErrInvalid
+			return createResult{}, ErrInvalid
 		}
 	}
 	if !resource.ValidRunReferences(input.References) {
-		return PolicyRun{}, false, "", ErrInvalid
+		return createResult{}, ErrInvalid
 	}
 	refs := slices.Clone(input.References)
 	slices.SortFunc(refs, func(a, b resource.RunReference) int {
@@ -105,10 +114,10 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 		if s.scenePlugins != nil {
 			existing, err := s.repository.ReplayPolicyRun(ctx, scope, input.IdempotencyKey, requestDigest, s.now().Unix())
 			if err == nil {
-				return existing, false, "", nil
+				return createResult{run: existing, enforcement: existing.Enforcement}, nil
 			}
 			if !errors.Is(err, ErrNotFound) {
-				return PolicyRun{}, false, "", err
+				return createResult{}, err
 			}
 		}
 	}
@@ -116,7 +125,7 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 	if s.scenePlugins != nil {
 		plugins, err = s.scenePlugins(ctx, scope, input.SceneKey)
 		if err != nil {
-			return PolicyRun{}, false, "", err
+			return createResult{}, err
 		}
 	}
 	if plugins.Enricher != nil {
@@ -126,14 +135,14 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 		}
 		enriched, err := plugins.Enricher.EnrichChangeSet(ctx, request)
 		if errors.Is(err, resource.ErrInvalid) {
-			return PolicyRun{}, false, "", ErrInvalid
+			return createResult{}, ErrInvalid
 		}
 		if err != nil {
-			return PolicyRun{}, false, "", resource.ErrUnavailable
+			return createResult{}, resource.ErrUnavailable
 		}
 		canonical, digest, err = rundomain.Canonicalize(enriched)
 		if err != nil {
-			return PolicyRun{}, false, "", resource.ErrUnavailable
+			return createResult{}, resource.ErrUnavailable
 		}
 	}
 	if plugins.Resolver != nil && (actionCheck || (input.RevisionID == nil && len(input.Resources) == 0)) {
@@ -141,15 +150,15 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 			SceneKey: input.SceneKey, ChangeSet: canonical,
 		})
 		if errors.Is(err, resource.ErrInvalid) {
-			return PolicyRun{}, false, "", ErrInvalid
+			return createResult{}, ErrInvalid
 		}
 		if err != nil || !resolved.Valid() {
-			return PolicyRun{}, false, "", resource.ErrUnavailable
+			return createResult{}, resource.ErrUnavailable
 		}
 		groups = resolved.Groups
 	}
 	token := s.newToken()
-	run, created, err := s.repository.CreatePolicyRun(ctx, scope, PolicyRunCreateInput{
+	run, created, enforcement, err := s.repository.CreatePolicyRun(ctx, scope, PolicyRunCreateInput{
 		ActionCheck: actionCheck,
 		SceneKey:    input.SceneKey, BusinessID: input.BusinessID, PolicyRevisionID: revisionID, CanSelectRevision: scope.CanSelectRevision,
 		ResourceGroups: groups, ChangeSetJSON: string(canonical), ChangeSetDigest: digest,
@@ -158,9 +167,9 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 		SubmissionTokenHash: hashString(token), Now: s.now().Unix(),
 	})
 	if err != nil || !created {
-		return run, created, "", err
+		return createResult{run: run, created: created, enforcement: enforcement}, err
 	}
-	return run, true, token, nil
+	return createResult{run: run, created: true, token: token, enforcement: enforcement}, nil
 }
 
 func createRequestDigest(input CreateInput, canonical []byte, refs []resource.RunReference) string {
@@ -201,7 +210,7 @@ func (s *Service) Get(ctx context.Context, scope Scope, id string) (PolicyRun, e
 	}
 	return s.repository.RefreshPolicyRun(ctx, scope, id, s.now().Unix())
 }
-func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, status, result, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
+func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
 	if scope.SubmissionCredentialHash != "" {
 		return nil, false, ErrUnauthorized
 	}
@@ -211,7 +220,10 @@ func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, stat
 	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
 		return nil, false, ErrInvalid
 	}
-	return s.repository.ListPolicyRuns(ctx, scope, scene, businessID, status, result, createdBy, referenceKind, referenceID, limit, cursorAt, cursorID, s.now().Unix())
+	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
+		return nil, false, ErrInvalid
+	}
+	return s.repository.ListPolicyRuns(ctx, scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, limit, cursorAt, cursorID, s.now().Unix())
 }
 func hashString(value string) string {
 	sum := sha256.Sum256([]byte(value))
@@ -219,7 +231,7 @@ func hashString(value string) string {
 }
 
 // Count returns the filtered total independently of the current page cursor.
-func (s *Service) Count(ctx context.Context, scope Scope, scene, businessID, status, result, createdBy, referenceKind, referenceID string) (int64, error) {
+func (s *Service) Count(ctx context.Context, scope Scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string) (int64, error) {
 	if scope.SubmissionCredentialHash != "" {
 		return 0, ErrUnauthorized
 	}
@@ -229,7 +241,10 @@ func (s *Service) Count(ctx context.Context, scope Scope, scene, businessID, sta
 	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
 		return 0, ErrInvalid
 	}
-	return s.repository.CountPolicyRuns(ctx, scope, scene, businessID, status, result, createdBy, referenceKind, referenceID, s.now().Unix())
+	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
+		return 0, ErrInvalid
+	}
+	return s.repository.CountPolicyRuns(ctx, scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, s.now().Unix())
 }
 
 func (s *Service) nowUnix() int64 { return s.now().Unix() }

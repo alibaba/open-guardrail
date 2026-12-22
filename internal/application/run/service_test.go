@@ -61,9 +61,9 @@ func TestSubmissionAndRotationDeferTimeSamplingToRepository(t *testing.T) {
 	}
 }
 
-func (r *createRepository) CreatePolicyRun(_ context.Context, _ Scope, in PolicyRunCreateInput) (PolicyRun, bool, error) {
+func (r *createRepository) CreatePolicyRun(_ context.Context, _ Scope, in PolicyRunCreateInput) (PolicyRun, bool, string, error) {
 	r.input = in
-	return PolicyRun{ID: "run_test"}, r.created, r.err
+	return PolicyRun{ID: "run_test", Enforcement: "ENFORCE"}, r.created, "ENFORCE", r.err
 }
 func TestCreateCanonicalIdentityAndCredentialLifetime(t *testing.T) {
 	repository := &createRepository{created: true}

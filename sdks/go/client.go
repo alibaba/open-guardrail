@@ -520,6 +520,7 @@ func (c *Client) DeleteBinding(ctx context.Context, sceneKey, kind, resourceID s
 type ListRunsFilter struct {
 	Status        string
 	Result        string
+	Enforcement   string
 	SceneKey      string
 	CreatedBy     string
 	BusinessID    string
@@ -540,6 +541,9 @@ func (f *ListRunsFilter) toQuery() url.Values {
 	}
 	if f.Result != "" {
 		q.Set("result", f.Result)
+	}
+	if f.Enforcement != "" {
+		q.Set("enforcement", f.Enforcement)
 	}
 	if f.SceneKey != "" {
 		q.Set("sceneKey", f.SceneKey)

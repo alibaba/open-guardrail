@@ -38,7 +38,7 @@ func testPolicyRunExpiryAndCredentialRotationBackend(t *testing.T, store *Store)
 	exec("UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id='pol') WHERE scene_key='recovery'")
 	digest := strings.Repeat("a", 64)
 	in := runapp.PolicyRunCreateInput{SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: digest, IdempotencyKey: "create", RequestDigest: digest, SubmissionTokenHash: digest, Now: 1000}
-	run, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
+	run, _, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func testPolicyRunExpiryAndCredentialRotationBackend(t *testing.T, store *Store)
 	// Submission and list expiry use the same transition, including one audit
 	// event per Run, regardless of later refreshes.
 	in.IdempotencyKey = "submit-expired"
-	submitting, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
+	submitting, _, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,15 +102,15 @@ func testPolicyRunExpiryAndCredentialRotationBackend(t *testing.T, store *Store)
 	}
 	in.IdempotencyKey = "list-expired"
 	in.SubmissionTokenHash = strings.Repeat("f", 64)
-	listing, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
+	listing, _, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown, _, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "UNKNOWN", "", "", "", 100, 0, "", 1061)
+	unknown, _, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "UNKNOWN", "", "", "", "", 100, 0, "", 1061)
 	if err != nil || len(unknown) != 3 {
 		t.Fatalf("filtered expired page=%+v err=%v", unknown, err)
 	}
-	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "", "", "", "", 100, 0, "", 1061)
+	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "", "", "", "", "", 100, 0, "", 1061)
 	if err != nil || more || len(page) != 3 {
 		t.Fatalf("expired page=%+v more=%v err=%v", page, more, err)
 	}
@@ -123,7 +123,7 @@ func testPolicyRunExpiryAndCredentialRotationBackend(t *testing.T, store *Store)
 	cursorAt, cursorID := int64(0), ""
 	seen := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		items, hasMore, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "EXPIRED", "", "", "", "", 1, cursorAt, cursorID, 1062)
+		items, hasMore, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "EXPIRED", "", "", "", "", "", 1, cursorAt, cursorID, 1062)
 		if err != nil || len(items) != 1 || hasMore != (i < 2) {
 			t.Fatalf("cursor page %d: %+v more=%v err=%v", i, items, hasMore, err)
 		}
@@ -133,7 +133,7 @@ func testPolicyRunExpiryAndCredentialRotationBackend(t *testing.T, store *Store)
 		seen[items[0].ID] = true
 		cursorAt, cursorID = items[0].CreatedAt, items[0].ID
 	}
-	if _, _, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "", "", "", "", 100, 0, "", 1062); err != nil {
+	if _, _, err := store.Runs().ListPolicyRuns(ctx, scope, "", "", "EXPIRED", "", "", "", "", "", 100, 0, "", 1062); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{run.ID, submitting.ID, listing.ID} {

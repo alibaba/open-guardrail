@@ -28,11 +28,11 @@ const runResponseLimit = 2 << 20
 var validRunResourceID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$`)
 
 type runOptions struct {
-	server, tokenFile, scene, status, cursor, changeSetFile, submissionFile, operationID, runID, submissionID string
-	limit                                                                                                     int
-	resourcesFile, referencesFile, reportFile, businessID, referenceKind, referenceID                         string
-	waitTimeout                                                                                               time.Duration
-	waitInterval                                                                                              time.Duration
+	server, tokenFile, scene, status, enforcement, cursor, changeSetFile, submissionFile, operationID, runID, submissionID string
+	limit                                                                                                                  int
+	resourcesFile, referencesFile, reportFile, businessID, referenceKind, referenceID                                      string
+	waitTimeout                                                                                                            time.Duration
+	waitInterval                                                                                                           time.Duration
 }
 
 func runRun(args []string, out io.Writer) error {
@@ -166,6 +166,7 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 	} else if command == "list" {
 		flags.StringVar(&opts.scene, "scene", "", "optional exact Scene key")
 		flags.StringVar(&opts.status, "status", "", "optional Run status: OPEN, FINISHED or EXPIRED")
+		flags.StringVar(&opts.enforcement, "enforcement", "", "optional Run enforcement mode: ENFORCE or AUDIT")
 		flags.IntVar(&opts.limit, "limit", runapp.DefaultListLimit, "maximum Runs to return (1-100)")
 		flags.StringVar(&opts.cursor, "cursor", "", "opaque cursor returned by the preceding page")
 		flags.StringVar(&opts.referenceKind, "reference-kind", "", "external reference kind")
@@ -253,6 +254,9 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 		if opts.status != "" && opts.status != "OPEN" && opts.status != "FINISHED" && opts.status != "EXPIRED" {
 			return opts, usageError("--status must be OPEN, FINISHED or EXPIRED")
 		}
+		if opts.enforcement != "" && opts.enforcement != string(contract.ENFORCE) && opts.enforcement != string(contract.AUDIT) {
+			return opts, usageError("--enforcement must be ENFORCE or AUDIT")
+		}
 	}
 	return opts, nil
 }
@@ -263,6 +267,10 @@ func listRuns(opts runOptions, client *apiClient, out io.Writer) error {
 	if opts.status != "" {
 		status := contract.RunStatusFilter(opts.status)
 		params.Status = &status
+	}
+	if opts.enforcement != "" {
+		enforcement := contract.RunEnforcementFilter(opts.enforcement)
+		params.Enforcement = &enforcement
 	}
 	if opts.scene != "" {
 		scene := contract.RunSceneFilter(opts.scene)

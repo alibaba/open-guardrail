@@ -91,7 +91,7 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 				input := createInput
 				// A retry proposes a fresh credential, but must retain the winner's.
 				input.SubmissionTokenHash = fmt.Sprintf("%064d", 100+candidate.Add(1))
-				run, created, err := store.Runs().CreatePolicyRun(ctx, runScope, input)
+				run, created, _, err := store.Runs().CreatePolicyRun(ctx, runScope, input)
 				if err == nil {
 					outcomes <- createOutcome{run.ID, created, input.SubmissionTokenHash}
 				}
@@ -131,7 +131,7 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 			}
 			conflict := createInput
 			conflict.RequestDigest = strings.Repeat("b", 64)
-			if _, _, err := store.Runs().CreatePolicyRun(ctx, runScope, conflict); !errors.Is(err, runapp.ErrIdempotencyConflict) {
+			if _, _, _, err := store.Runs().CreatePolicyRun(ctx, runScope, conflict); !errors.Is(err, runapp.ErrIdempotencyConflict) {
 				t.Fatalf("conflicting create replay: %v", err)
 			}
 			// Independent operations on the same business object must all succeed.
@@ -140,7 +140,7 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 				n := candidate.Add(1)
 				input.IdempotencyKey = fmt.Sprintf("attempt-%d", n)
 				input.SubmissionTokenHash = fmt.Sprintf("%064d", 200+n)
-				_, created, err := store.Runs().CreatePolicyRun(ctx, runScope, input)
+				_, created, _, err := store.Runs().CreatePolicyRun(ctx, runScope, input)
 				if err == nil && !created {
 					return fmt.Errorf("distinct key %s was replayed", input.IdempotencyKey)
 				}
@@ -148,7 +148,7 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 			})
 			for i := 0; i < 10; i++ {
 				tokenHash := fmt.Sprintf("%064d", i)
-				run, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: digest, RequestDigest: digest, SubmissionTokenHash: tokenHash, IdempotencyKey: fmt.Sprint("run-", i), Now: 1000})
+				run, _, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: digest, RequestDigest: digest, SubmissionTokenHash: tokenHash, IdempotencyKey: fmt.Sprint("run-", i), Now: 1000})
 				if err != nil {
 					t.Fatal(err)
 				}

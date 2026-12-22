@@ -19,7 +19,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-const policyRunColumns = "gr.run_id,gr.business_id,gr.scene_key,p.policy_id,pr.policy_revision_id,gr.spec_digest,gr.status,gr.change_set_json,gr.change_set_digest,gr.run_ttl_seconds,gr.deadline_at,gr.latest_submission_no,fs.submission_id,gr.created_at,gr.finished_at,gr.expired_at,gr.result_verdict,gr.decision_verdict,gr.decision_expires_at,gr.selection_json,gr.created_by"
+const policyRunColumns = "gr.run_id,gr.business_id,gr.scene_key,p.policy_id,pr.policy_revision_id,gr.spec_digest,gr.status,gr.enforcement,gr.change_set_json,gr.change_set_digest,gr.run_ttl_seconds,gr.deadline_at,gr.latest_submission_no,fs.submission_id,gr.created_at,gr.finished_at,gr.expired_at,gr.result_verdict,gr.decision_verdict,gr.decision_expires_at,gr.selection_json,gr.created_by"
 const policyRunJoins = " JOIN policy p ON p.id=gr.policy_id JOIN policy_revision pr ON pr.id=gr.policy_revision_id LEFT JOIN submission fs ON fs.id=gr.final_submission_id"
 const policyRunFrom = " FROM guardrail_run gr" + policyRunJoins
 
@@ -30,7 +30,7 @@ func scanPolicyRun(row scanner) (runapp.PolicyRun, error) {
 	var selection sql.NullString
 	var finalID, result, decision sql.NullString
 	var finished, expired, expiresAt nullUnixSecond
-	err := row.Scan(&run.ID, &businessID, &run.SceneKey, &run.PolicyID, &run.PolicyRevisionID, &run.SpecDigest, &run.Status, &changeSet, &run.ChangeSetDigest, &run.RunTTLSeconds, scanUnixSeconds(&run.DeadlineAt), &run.LatestSubmissionNo, &finalID, scanUnixSeconds(&run.CreatedAt), &finished, &expired, &result, &decision, &expiresAt, &selection, &run.CreatedBy)
+	err := row.Scan(&run.ID, &businessID, &run.SceneKey, &run.PolicyID, &run.PolicyRevisionID, &run.SpecDigest, &run.Status, &run.Enforcement, &changeSet, &run.ChangeSetDigest, &run.RunTTLSeconds, scanUnixSeconds(&run.DeadlineAt), &run.LatestSubmissionNo, &finalID, scanUnixSeconds(&run.CreatedAt), &finished, &expired, &result, &decision, &expiresAt, &selection, &run.CreatedBy)
 	if err != nil {
 		return runapp.PolicyRun{}, runError(err)
 	}
@@ -64,7 +64,7 @@ func scanPolicyRunSummary(row scanner) (runapp.PolicyRunSummary, error) {
 	var businessID sql.NullString
 	var finalID, result, decision sql.NullString
 	var finished, expired, expiresAt nullUnixSecond
-	err := row.Scan(&run.ID, &businessID, &run.SceneKey, &run.PolicyID, &run.PolicyRevisionID, &run.SpecDigest, &run.Status, &run.ChangeSetDigest, &run.RunTTLSeconds, scanUnixSeconds(&run.DeadlineAt), &run.LatestSubmissionNo, &finalID, scanUnixSeconds(&run.CreatedAt), &finished, &expired, &result, &decision, &expiresAt, &run.CreatedBy)
+	err := row.Scan(&run.ID, &businessID, &run.SceneKey, &run.PolicyID, &run.PolicyRevisionID, &run.SpecDigest, &run.Status, &run.Enforcement, &run.ChangeSetDigest, &run.RunTTLSeconds, scanUnixSeconds(&run.DeadlineAt), &run.LatestSubmissionNo, &finalID, scanUnixSeconds(&run.CreatedAt), &finished, &expired, &result, &decision, &expiresAt, &run.CreatedBy)
 	if err != nil {
 		return runapp.PolicyRunSummary{}, runError(err)
 	}
@@ -184,40 +184,41 @@ func (s *Runs) ReplayPolicyRun(ctx context.Context, scope runapp.Scope, key, req
 }
 
 // CreatePolicyRun freezes the selected revision and Scene TTL in one transaction.
-func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input runapp.PolicyRunCreateInput) (runapp.PolicyRun, bool, error) {
+func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input runapp.PolicyRunCreateInput) (runapp.PolicyRun, bool, string, error) {
 	if !resource.ValidReferences(input.Resources) || !resource.ValidRunReferences(input.References) || (len(input.ResourceGroups) > 0 && (len(input.Resources) > 0 || !(pluginresource.Resolution{Groups: input.ResourceGroups}).Valid())) {
-		return runapp.PolicyRun{}, false, runapp.ErrInvalid
+		return runapp.PolicyRun{}, false, "", runapp.ErrInvalid
 	}
 	if input.PolicyRevisionID != "" && !input.CanSelectRevision {
-		return runapp.PolicyRun{}, false, runapp.ErrUnauthorized
+		return runapp.PolicyRun{}, false, "", runapp.ErrUnauthorized
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	defer tx.Rollback()
 	locked, err := tx.ExecContext(ctx, "UPDATE scene SET run_ttl_seconds=run_ttl_seconds WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL", scope.WorkspaceID, scope.ProjectID, input.SceneKey)
 	if err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	n, err := locked.RowsAffected()
 	if err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	if n == 0 {
-		return runapp.PolicyRun{}, false, runapp.ErrNotFound
+		return runapp.PolicyRun{}, false, "", runapp.ErrNotFound
 	}
 	// Lock the Scene before establishing a MySQL consistent-read snapshot.
 	if !input.ActionCheck {
 		if id, err := replayRunID(ctx, tx, scope, input.IdempotencyKey, input.RequestDigest); err == nil {
 			_ = tx.Rollback()
 			refreshed, refreshErr := s.RefreshPolicyRun(ctx, scope, id, input.Now)
-			return refreshed, false, refreshErr
+			return refreshed, false, refreshed.Enforcement, refreshErr
 		} else if !errors.Is(err, runapp.ErrNotFound) {
-			return runapp.PolicyRun{}, false, err
+			return runapp.PolicyRun{}, false, "", err
 		}
 	}
 	selectedPolicy, selectedRevision := "", input.PolicyRevisionID
+	effectiveEnforcement := spec.EnforcementAudit
 	var selection *runapp.Selection
 	if selectedRevision == "" {
 		groups := input.ResourceGroups
@@ -228,7 +229,7 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 		for _, refs := range groups {
 			selected, err = selectBinding(ctx, tx, scope, input.SceneKey, refs)
 			if err != nil {
-				return runapp.PolicyRun{}, false, err
+				return runapp.PolicyRun{}, false, "", err
 			}
 			if selected.PolicyID != "" {
 				break
@@ -236,6 +237,7 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 		}
 		selectedPolicy, selectedRevision = selected.PolicyID, selected.RevisionID
 		if selectedPolicy != "" {
+			effectiveEnforcement = selected.Enforcement
 			mode := "active"
 			if selectedRevision != "" {
 				mode = "pinned"
@@ -246,10 +248,10 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 	var policyID, revisionID, digest, canonical, yaml, revisionStatus string
 	var ttl int64
 	if selectedRevision == "" && selectedPolicy == "" {
-		err = tx.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id,r.digest,r.canonical_json,r.yaml,r.status,sc.run_ttl_seconds
+		err = tx.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id,r.digest,r.canonical_json,r.yaml,r.status,sc.run_ttl_seconds,sc.default_enforcement
    FROM scene sc JOIN policy p ON p.id=sc.default_policy_id
    JOIN policy_revision r ON r.id=p.active_revision_id
-	   WHERE sc.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND sc.project_id=(SELECT id FROM project WHERE project_id=$2) AND sc.scene_key=$3 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`, scope.WorkspaceID, scope.ProjectID, input.SceneKey).Scan(&policyID, &revisionID, &digest, &canonical, &yaml, &revisionStatus, &ttl)
+	   WHERE sc.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND sc.project_id=(SELECT id FROM project WHERE project_id=$2) AND sc.scene_key=$3 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`, scope.WorkspaceID, scope.ProjectID, input.SceneKey).Scan(&policyID, &revisionID, &digest, &canonical, &yaml, &revisionStatus, &ttl, &effectiveEnforcement)
 	} else if selectedRevision == "" {
 		err = tx.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id,r.digest,r.canonical_json,r.yaml,r.status,sc.run_ttl_seconds
    FROM policy p JOIN scene sc ON sc.workspace_id=p.workspace_id AND sc.project_id=p.project_id AND sc.scene_key=p.scene_key
@@ -267,42 +269,42 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 			var defaultID sql.NullInt64
 			err = tx.QueryRowContext(ctx, "SELECT default_policy_id FROM scene WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL", scope.WorkspaceID, scope.ProjectID, input.SceneKey).Scan(&defaultID)
 			if err != nil {
-				return runapp.PolicyRun{}, false, runError(err)
+				return runapp.PolicyRun{}, false, "", runError(err)
 			}
 			if !defaultID.Valid {
-				return runapp.PolicyRun{}, false, runapp.ErrActionNotEnabled
+				return runapp.PolicyRun{}, false, "", runapp.ErrActionNotEnabled
 			}
 		}
-		return runapp.PolicyRun{}, false, runapp.ErrSpecNotPublished
+		return runapp.PolicyRun{}, false, "", runapp.ErrSpecNotPublished
 	}
 	if err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	if selectedPolicy != "" && policyID != selectedPolicy {
-		return runapp.PolicyRun{}, false, runapp.ErrSpecNotPublished
+		return runapp.PolicyRun{}, false, "", runapp.ErrSpecNotPublished
 	}
 	// Activation locks Policy. Re-read the selected Revision after taking the
 	// same lock so a concurrent activation cannot mix identity and content.
 	if _, err = tx.ExecContext(ctx, "UPDATE policy SET lifecycle_state=lifecycle_state WHERE policy_id=$1 AND workspace_id=(SELECT id FROM workspace WHERE workspace_id=$2) AND project_id=(SELECT id FROM project WHERE project_id=$3)", policyID, scope.WorkspaceID, scope.ProjectID); err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	if selectedRevision == "" {
 		err = tx.QueryRowContext(ctx, `SELECT r.policy_revision_id,r.digest,r.canonical_json,r.yaml,r.status FROM policy p
 		 JOIN policy_revision r ON r.id=p.active_revision_id
 			 WHERE p.policy_id=$1 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`, policyID).Scan(&revisionID, &digest, &canonical, &yaml, &revisionStatus)
 		if errors.Is(err, sql.ErrNoRows) {
-			return runapp.PolicyRun{}, false, runapp.ErrSpecNotPublished
+			return runapp.PolicyRun{}, false, "", runapp.ErrSpecNotPublished
 		}
 		if err != nil {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
 	} else {
 		var state string
 		if err = tx.QueryRowContext(ctx, "SELECT lifecycle_state FROM policy WHERE policy_id=$1", policyID).Scan(&state); err != nil {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
 		if state != "ACTIVE" {
-			return runapp.PolicyRun{}, false, runapp.ErrSpecNotPublished
+			return runapp.PolicyRun{}, false, "", runapp.ErrSpecNotPublished
 		}
 		query := `SELECT r.yaml,COALESCE(r.digest,''),COALESCE(r.canonical_json,''),r.status
 		 FROM policy_revision r JOIN policy p ON p.id=r.policy_id
@@ -311,12 +313,12 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 			query += " FOR UPDATE"
 		}
 		if err = tx.QueryRowContext(ctx, query, policyID, revisionID).Scan(&yaml, &digest, &canonical, &revisionStatus); err != nil {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
 	}
 	if input.ActionCheck {
 		if revisionStatus != "PUBLISHED" {
-			return runapp.PolicyRun{}, false, runapp.ErrSpecNotPublished
+			return runapp.PolicyRun{}, false, "", runapp.ErrSpecNotPublished
 		}
 		// Only an explicit pin contributes to identity. Active revisions stay frozen until expiry.
 		identity, _ := json.Marshal([]string{input.SceneKey, input.BusinessID, input.ChangeSetDigest, policyID, selectedRevision})
@@ -324,16 +326,16 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 		var current *runapp.PolicyRun
 		input.IdempotencyKey, current, err = s.actionRunKey(ctx, tx, scope, input.RequestDigest, input.Now)
 		if err != nil {
-			return runapp.PolicyRun{}, false, err
+			return runapp.PolicyRun{}, false, "", err
 		}
 		if current != nil {
-			return *current, false, nil
+			return *current, false, effectiveEnforcement, nil
 		}
 	}
 	if revisionStatus == "DRAFT" {
 		canonical, digest, err = specdomain.Validate(yaml)
 		if err != nil {
-			return runapp.PolicyRun{}, false, runapp.ErrSpecInvalid
+			return runapp.PolicyRun{}, false, "", runapp.ErrSpecInvalid
 		}
 		if selection == nil {
 			selection = &runapp.Selection{Source: "revision"}
@@ -342,13 +344,13 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 	}
 	decisionTTL, err := specdomain.ResolveValidForSeconds(canonical)
 	if err != nil || ttl < 1 || ttl > 604800 || input.Now > 9223372036854775807-ttl-decisionTTL {
-		return runapp.PolicyRun{}, false, runapp.ErrInvalid
+		return runapp.PolicyRun{}, false, "", runapp.ErrInvalid
 	}
 	var selectionJSON any
 	if selection != nil {
 		data, err := json.Marshal(selection)
 		if err != nil {
-			return runapp.PolicyRun{}, false, runapp.ErrUnavailable
+			return runapp.PolicyRun{}, false, "", runapp.ErrUnavailable
 		}
 		selectionJSON = string(data)
 	}
@@ -356,23 +358,23 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 	if input.BusinessID != "" {
 		businessID = input.BusinessID
 	}
-	run := runapp.PolicyRun{CreatedBy: scope.ActorID, Selection: selection, References: input.References, ID: opaque.RandomToken("run_"), SceneKey: input.SceneKey, PolicyID: policyID, PolicyRevisionID: revisionID, SpecDigest: digest, Status: "OPEN", ChangeSetJSON: json.RawMessage(input.ChangeSetJSON), ChangeSetDigest: input.ChangeSetDigest, RunTTLSeconds: ttl, DeadlineAt: input.Now + ttl, CreatedAt: input.Now}
+	run := runapp.PolicyRun{CreatedBy: scope.ActorID, Selection: selection, References: input.References, ID: opaque.RandomToken("run_"), SceneKey: input.SceneKey, PolicyID: policyID, PolicyRevisionID: revisionID, SpecDigest: digest, Status: "OPEN", Enforcement: effectiveEnforcement, ChangeSetJSON: json.RawMessage(input.ChangeSetJSON), ChangeSetDigest: input.ChangeSetDigest, RunTTLSeconds: ttl, DeadlineAt: input.Now + ttl, CreatedAt: input.Now}
 	if input.BusinessID != "" {
 		run.BusinessID = &input.BusinessID
 	}
-	insert := `INSERT INTO guardrail_run(run_id,business_id,workspace_id,project_id,scene_key,policy_id,policy_revision_id,spec_digest,status,change_set_json,change_set_digest,idempotency_key,request_digest,run_ttl_seconds,deadline_at,decision_ttl_seconds,created_by,created_at,selection_json,spec_yaml,spec_canonical_json)
-	  VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7),$8,'OPEN',$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`
+	insert := `INSERT INTO guardrail_run(run_id,business_id,workspace_id,project_id,scene_key,policy_id,policy_revision_id,spec_digest,status,enforcement,change_set_json,change_set_digest,idempotency_key,request_digest,run_ttl_seconds,deadline_at,decision_ttl_seconds,created_by,created_at,selection_json,spec_yaml,spec_canonical_json)
+	  VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7),$8,'OPEN',$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`
 	insert += s.driver.conflictClause("workspace_id,project_id,idempotency_key")
-	result, err := tx.ExecContext(ctx, insert, run.ID, businessID, scope.WorkspaceID, scope.ProjectID, run.SceneKey, run.PolicyID, run.PolicyRevisionID, run.SpecDigest, input.ChangeSetJSON, run.ChangeSetDigest, input.IdempotencyKey, input.RequestDigest, run.RunTTLSeconds, s.driver.storedTime(run.DeadlineAt), decisionTTL, scope.ActorID, s.driver.storedTime(run.CreatedAt), selectionJSON, yaml, canonical)
+	result, err := tx.ExecContext(ctx, insert, run.ID, businessID, scope.WorkspaceID, scope.ProjectID, run.SceneKey, run.PolicyID, run.PolicyRevisionID, run.SpecDigest, run.Enforcement, input.ChangeSetJSON, run.ChangeSetDigest, input.IdempotencyKey, input.RequestDigest, run.RunTTLSeconds, s.driver.storedTime(run.DeadlineAt), decisionTTL, scope.ActorID, s.driver.storedTime(run.CreatedAt), selectionJSON, yaml, canonical)
 	duplicate := s.driver.isDuplicate(err)
 	if err != nil && !duplicate {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	n = 0
 	if !duplicate {
 		n, err = result.RowsAffected()
 		if err != nil {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
 	}
 	if n == 0 {
@@ -381,28 +383,28 @@ func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input ru
 		_ = tx.Rollback()
 		existing, replayErr := s.ReplayPolicyRun(ctx, scope, input.IdempotencyKey, input.RequestDigest, input.Now)
 		if duplicate && errors.Is(replayErr, runapp.ErrNotFound) {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
-		return existing, false, replayErr
+		return existing, false, effectiveEnforcement, replayErr
 	}
 	for _, ref := range input.References {
 		_, err = tx.ExecContext(ctx, `INSERT INTO run_reference(run_id,run_key,workspace_id,project_id,run_created_at,ref_kind,ref_id)
  SELECT gr.id,gr.run_id,gr.workspace_id,gr.project_id,gr.created_at,$1,$2
  FROM guardrail_run gr WHERE gr.run_id=$3`, ref.Kind, ref.ID, run.ID)
 		if err != nil {
-			return runapp.PolicyRun{}, false, runError(err)
+			return runapp.PolicyRun{}, false, "", runError(err)
 		}
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO run_submission_credential(run_id,token_hash,created_at) VALUES((SELECT id FROM guardrail_run WHERE run_id=$1),$2,$3)", run.ID, input.SubmissionTokenHash, s.driver.storedTime(input.Now)); err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id) VALUES('run_created',$1,(SELECT id FROM workspace WHERE workspace_id=$2),(SELECT id FROM project WHERE project_id=$3),$4,'run',$5)", scope.ActorID, scope.WorkspaceID, scope.ProjectID, s.driver.storedTime(input.Now), run.ID); err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
 	if err = tx.Commit(); err != nil {
-		return runapp.PolicyRun{}, false, runError(err)
+		return runapp.PolicyRun{}, false, "", runError(err)
 	}
-	return run, true, nil
+	return run, true, effectiveEnforcement, nil
 }
 
 func scanSnapshotSubmission(row scanner) (runapp.SnapshotSubmission, string, error) {
@@ -701,31 +703,36 @@ func (s *Runs) Overview(ctx context.Context, scope runapp.Scope) (runapp.Overvie
 // ListPolicyRuns pages by (created_at,id); overdue OPEN rows are selected as
 // EXPIRED and then persisted before a page is returned. Ordinary pages use
 // one read query; overdue rows share one transaction for their transitions.
-func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string, now int64) ([]runapp.PolicyRunSummary, bool, error) {
+func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string, now int64) ([]runapp.PolicyRunSummary, bool, error) {
 	if limit < 1 || limit > 100 {
 		return nil, false, runapp.ErrInvalid
 	}
 	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
 		return nil, false, runapp.ErrInvalid
 	}
+	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
+		return nil, false, runapp.ErrInvalid
+	}
 	from := policyRunFrom
 	where := ""
 	scopeWhere := "EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL) AND gr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND gr.project_id=(SELECT id FROM project WHERE project_id=$2)"
 	order := "gr.created_at DESC,gr.run_id DESC"
-	limitPlaceholder := "$19"
+	limitPlaceholder := "$21"
 	resultCheck, resultTime, resultValue := "$16", "$17", "$18"
+	enforcementCheck, enforcementValue := "$19", "$20"
 	cursorCreated, cursorKey := "gr.created_at", "gr.run_id"
 	if referenceKind != "" {
 		from = " FROM run_reference rr JOIN guardrail_run gr ON gr.id=rr.run_id" + policyRunJoins
 		scopeWhere = "EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL) AND rr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND rr.project_id=(SELECT id FROM project WHERE project_id=$2)"
 		where = " AND rr.ref_kind=$16 AND rr.ref_id=$17"
 		order = "rr.run_created_at DESC,rr.run_key DESC"
-		limitPlaceholder = "$21"
+		limitPlaceholder = "$23"
 		resultCheck, resultTime, resultValue = "$18", "$19", "$20"
+		enforcementCheck, enforcementValue = "$21", "$22"
 		cursorCreated, cursorKey = "rr.run_created_at", "rr.run_key"
 	}
 	// Use one argument per placeholder occurrence for positional-binding adapters.
-	query := `SELECT gr.run_id,gr.business_id,gr.scene_key,p.policy_id,pr.policy_revision_id,gr.spec_digest,gr.status,
+	query := `SELECT gr.run_id,gr.business_id,gr.scene_key,p.policy_id,pr.policy_revision_id,gr.spec_digest,gr.status,gr.enforcement,
  gr.change_set_digest,gr.run_ttl_seconds,gr.deadline_at,gr.latest_submission_no,
  fs.submission_id,gr.created_at,gr.finished_at,gr.expired_at,gr.result_verdict,gr.decision_verdict,gr.decision_expires_at,gr.created_by` + from + `
  WHERE ` + scopeWhere + `
@@ -734,12 +741,12 @@ func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey,
  AND ($7='' OR (CASE WHEN gr.status='OPEN' AND gr.deadline_at<=$8 THEN 'EXPIRED' ELSE gr.status END)=$9)
 	AND ($10='' OR gr.created_by=$11)
 	AND ($12=0 OR ` + cursorCreated + `<$13 OR (` + cursorCreated + `=$14 AND ` + cursorKey + `<$15))
-	` + where + ` AND (` + resultCheck + `='' OR (CASE WHEN gr.status='OPEN' AND gr.deadline_at<=` + resultTime + ` THEN 'UNKNOWN' ELSE gr.result_verdict END)=` + resultValue + `) ORDER BY ` + order + ` LIMIT ` + limitPlaceholder
+	` + where + ` AND (` + resultCheck + `='' OR (CASE WHEN gr.status='OPEN' AND gr.deadline_at<=` + resultTime + ` THEN 'UNKNOWN' ELSE gr.result_verdict END)=` + resultValue + `) AND (` + enforcementCheck + `='' OR gr.enforcement=` + enforcementValue + `) ORDER BY ` + order + ` LIMIT ` + limitPlaceholder
 	args := []any{scope.WorkspaceID, scope.ProjectID, sceneKey, sceneKey, businessID, businessID, status, s.driver.storedTime(now), status, createdBy, createdBy, cursorAt, s.driver.storedTime(cursorAt), s.driver.storedTime(cursorAt), cursorID}
 	if referenceKind != "" {
 		args = append(args, referenceKind, referenceID)
 	}
-	args = append(args, result, s.driver.storedTime(now), result, limit+1)
+	args = append(args, result, s.driver.storedTime(now), result, enforcement, enforcement, limit+1)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, runError(err)
@@ -803,8 +810,11 @@ func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey,
 
 // CountPolicyRuns uses the same scope, live Scene and effective verdict rules as
 // ListPolicyRuns, without loading payloads or walking cursor pages.
-func (s *Runs) CountPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, createdBy, referenceKind, referenceID string, now int64) (int64, error) {
+func (s *Runs) CountPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, now int64) (int64, error) {
 	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
+		return 0, runapp.ErrInvalid
+	}
+	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
 		return 0, runapp.ErrInvalid
 	}
 	from := " FROM guardrail_run gr"
@@ -825,6 +835,7 @@ func (s *Runs) CountPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey
 	}
 	add("gr.scene_key", sceneKey)
 	add("gr.business_id", businessID)
+	add("gr.enforcement", enforcement)
 	add("gr.created_by", createdBy)
 	if status != "" || result != "" {
 		args = append(args, s.driver.storedTime(now))

@@ -68,7 +68,16 @@ func (s *Specs) PutBindingWithOptions(ctx context.Context, scope spec.Scope, sce
 		}
 		revision = *b.PolicyRevisionID
 	}
-	if before != nil && before.PolicyID == b.PolicyID && sameRevision(before.PolicyRevisionID, b.PolicyRevisionID) {
+	// Resolve omissions under the scene lock to preserve concurrent admin edits.
+	if before != nil && b.Enforcement == "" {
+		b.Enforcement = before.Enforcement
+	}
+	enforcement, ok := spec.NormalizeEnforcement(b.Enforcement)
+	if !ok {
+		return spec.Binding{}, spec.ErrInvalid
+	}
+	b.Enforcement = enforcement
+	if before != nil && before.PolicyID == b.PolicyID && sameRevision(before.PolicyRevisionID, b.PolicyRevisionID) && before.Enforcement == b.Enforcement {
 		return b, nil
 	}
 	if options.CreateOnly && before != nil {
@@ -79,12 +88,12 @@ func (s *Specs) PutBindingWithOptions(ctx context.Context, scope spec.Scope, sce
 	if _, err = tx.ExecContext(ctx, "DELETE FROM policy_binding WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND resource_kind=$4 AND resource_id=$5", scope.WorkspaceID, scope.ProjectID, scene, b.Resource.Kind, b.Resource.ID); err != nil {
 		return spec.Binding{}, specError(err)
 	}
-	insert := `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,policy_revision_id)
-	 VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7))`
-	args := []any{scope.WorkspaceID, scope.ProjectID, scene, b.Resource.Kind, b.Resource.ID, b.PolicyID, revision}
+	insert := `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,policy_revision_id,enforcement)
+	 VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7),$8)`
+	args := []any{scope.WorkspaceID, scope.ProjectID, scene, b.Resource.Kind, b.Resource.ID, b.PolicyID, revision, b.Enforcement}
 	if s.driver.bindingUpdateColumns {
-		insert = `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,policy_revision_id,updated_by,updated_at)
-	 VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7),$8,$9)`
+		insert = `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,policy_revision_id,enforcement,updated_by,updated_at)
+	 VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),(SELECT id FROM policy_revision WHERE policy_revision_id=$7),$8,$9,$10)`
 		args = append(args, scope.ActorID, s.driver.storedTime(time.Now().Unix()))
 	}
 	if _, err = tx.ExecContext(ctx, insert, args...); err != nil {
@@ -133,7 +142,7 @@ func (s *Specs) ListBindings(ctx context.Context, scope spec.Scope, scene string
 	if _, err := s.GetSceneModel(ctx, scope, scene); err != nil {
 		return spec.BindingPage{}, err
 	}
-	query := `SELECT b.resource_kind,b.resource_id,p.policy_id,r.policy_revision_id FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
+	query := `SELECT b.resource_kind,b.resource_id,p.policy_id,r.policy_revision_id,b.enforcement FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
 	 WHERE b.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND b.project_id=(SELECT id FROM project WHERE project_id=$2) AND b.scene_key=$3`
 	args := []any{scope.WorkspaceID, scope.ProjectID, scene}
 	if after != nil {
@@ -150,7 +159,7 @@ func (s *Specs) ListBindings(ctx context.Context, scope spec.Scope, scene string
 	page := spec.BindingPage{Items: []spec.Binding{}}
 	for rows.Next() {
 		var b spec.Binding
-		if err := rows.Scan(&b.Resource.Kind, &b.Resource.ID, &b.PolicyID, &b.PolicyRevisionID); err != nil {
+		if err := rows.Scan(&b.Resource.Kind, &b.Resource.ID, &b.PolicyID, &b.PolicyRevisionID, &b.Enforcement); err != nil {
 			return spec.BindingPage{}, specError(err)
 		}
 		if len(page.Items) == limit {
@@ -165,8 +174,8 @@ func (s *Specs) ListBindings(ctx context.Context, scope spec.Scope, scene string
 
 func bindingByResource(ctx context.Context, tx *sql.Tx, scope spec.Scope, scene string, ref resource.Reference) (*spec.Binding, error) {
 	b := &spec.Binding{Resource: ref}
-	err := tx.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
- WHERE b.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND b.project_id=(SELECT id FROM project WHERE project_id=$2) AND b.scene_key=$3 AND b.resource_kind=$4 AND b.resource_id=$5`, scope.WorkspaceID, scope.ProjectID, scene, ref.Kind, ref.ID).Scan(&b.PolicyID, &b.PolicyRevisionID)
+	err := tx.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id,b.enforcement FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
+ WHERE b.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND b.project_id=(SELECT id FROM project WHERE project_id=$2) AND b.scene_key=$3 AND b.resource_kind=$4 AND b.resource_id=$5`, scope.WorkspaceID, scope.ProjectID, scene, ref.Kind, ref.ID).Scan(&b.PolicyID, &b.PolicyRevisionID, &b.Enforcement)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -199,8 +208,8 @@ func auditBindingChange(ctx context.Context, tx *sql.Tx, driver driverDefinition
 }
 
 type bindingSelection struct {
-	PolicyID, RevisionID string
-	Resources            []resource.Reference
+	PolicyID, RevisionID, Enforcement string
+	Resources                         []resource.Reference
 }
 
 // Select persisted references inside the Scene-locked Run creation transaction.
@@ -209,7 +218,7 @@ func selectBinding(ctx context.Context, tx *sql.Tx, scope runapp.Scope, scene st
 	if len(refs) == 0 {
 		return bindingSelection{}, nil
 	}
-	query := `SELECT p.policy_id,COALESCE(r.policy_revision_id,'') FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
+	query := `SELECT p.policy_id,COALESCE(r.policy_revision_id,''),b.enforcement FROM policy_binding b JOIN policy p ON p.id=b.policy_id LEFT JOIN policy_revision r ON r.id=b.policy_revision_id
  WHERE b.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND b.project_id=(SELECT id FROM project WHERE project_id=$2) AND b.scene_key=$3 AND (`
 	args := []any{scope.WorkspaceID, scope.ProjectID, scene}
 	terms := make([]string, 0, len(refs))
@@ -222,16 +231,19 @@ func selectBinding(ctx context.Context, tx *sql.Tx, scope runapp.Scope, scene st
 		return bindingSelection{}, runError(err)
 	}
 	defer rows.Close()
-	count, policy, revision := 0, "", ""
+	count, policy, revision, enforcement := 0, "", "", ""
 	for rows.Next() {
-		var p, r string
-		if err := rows.Scan(&p, &r); err != nil {
+		var p, r, e string
+		if err := rows.Scan(&p, &r, &e); err != nil {
 			return bindingSelection{}, runError(err)
 		}
-		if count > 0 && (p != policy || r != revision) {
+		if !spec.ValidEnforcement(e) {
+			return bindingSelection{}, runapp.ErrUnavailable
+		}
+		if count > 0 && (p != policy || r != revision || e != enforcement) {
 			return bindingSelection{}, runapp.ErrBindingConflict
 		}
-		policy, revision, count = p, r, count+1
+		policy, revision, enforcement, count = p, r, e, count+1
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return bindingSelection{}, runError(err)
@@ -242,7 +254,7 @@ func selectBinding(ctx context.Context, tx *sql.Tx, scope runapp.Scope, scene st
 	if count != len(refs) {
 		return bindingSelection{}, runapp.ErrBindingConflict
 	}
-	return bindingSelection{PolicyID: policy, RevisionID: revision, Resources: append([]resource.Reference(nil), refs...)}, nil
+	return bindingSelection{PolicyID: policy, RevisionID: revision, Enforcement: enforcement, Resources: append([]resource.Reference(nil), refs...)}, nil
 }
 
 // Creation never replaces a binding already owned by another Spec.
@@ -258,12 +270,12 @@ func (s *Specs) insertCreationBinding(ctx context.Context, tx *sql.Tx, scope spe
 	if exists > 0 {
 		return spec.ErrConflict
 	}
-	insert := `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id)
- VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6))`
-	args := []any{scope.WorkspaceID, scope.ProjectID, scene, ref.Kind, ref.ID, policy}
+	insert := `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,enforcement)
+ VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),$7)`
+	args := []any{scope.WorkspaceID, scope.ProjectID, scene, ref.Kind, ref.ID, policy, spec.EnforcementAudit}
 	if s.driver.bindingUpdateColumns {
-		insert = `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,updated_by,updated_at)
- VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),$7,$8)`
+		insert = `INSERT INTO policy_binding(workspace_id,project_id,scene_key,resource_kind,resource_id,policy_id,enforcement,updated_by,updated_at)
+ VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5,(SELECT id FROM policy WHERE policy_id=$6),$7,$8,$9)`
 		args = append(args, scope.ActorID, s.driver.storedTime(time.Now().Unix()))
 	}
 	_, err := tx.ExecContext(ctx, insert, args...)
@@ -273,5 +285,5 @@ func (s *Specs) insertCreationBinding(ctx context.Context, tx *sql.Tx, scope spe
 	if err != nil {
 		return specError(err)
 	}
-	return auditBindingChange(ctx, tx, s.driver, scope, scene, nil, &spec.Binding{Resource: ref, PolicyID: policy})
+	return auditBindingChange(ctx, tx, s.driver, scope, scene, nil, &spec.Binding{Resource: ref, PolicyID: policy, Enforcement: spec.EnforcementAudit})
 }

@@ -4,7 +4,7 @@
 assessment. The gateway performs base authorization on every request and maps a trusted
 route to a Scene. The resource platform validates the current version/batch and
 executes the eventual action atomically. The SDK has no gateway-specific dependencies.
-Runtime Override, new CLI commands and enforcement modes are outside this change.
+Runtime Override is outside this change.
 
 ## Enablement
 
@@ -14,13 +14,17 @@ SPI exists.
 
 | Configuration | Check result |
 | --- | --- |
-| Matching complete PolicyBinding group | Enabled; use its policy/revision |
-| No matching group, Scene has a default | Enabled; use the default policy |
+| Matching complete PolicyBinding group | Enabled; use its policy/revision and `enforcement` (`AUDIT` on creation unless explicitly set, preserved when omitted on updates) |
+| No matching group, Scene has a default | Enabled; use the default policy with its `defaultEnforcement` (`AUDIT` for new and migrated defaults) |
 | No matching group and no default | NOT_ENABLED; do not create a Run |
+
+The migration initializes existing Scenes, PolicyBindings and historical Runs to `AUDIT`.
+After migration, new Runs freeze the selected mode at creation. Explicit `ENFORCE` remains available.
 
 When configured, bindingCandidates SPI produces ordered candidate groups from the
 current enriched ChangeSet; otherwise request resources form one group. Partial
-or conflicting bindings, unusable policies, SPI and storage failures are errors,
+or conflicting bindings (including differing `enforcement` values within a
+multi-resource group), unusable policies, SPI and storage failures are errors,
 not NOT_ENABLED. New Run creation rechecks enablement under the Scene lock in the
 same transaction as policy selection. A disable committed before that lock
 returns NOT_ENABLED without creating a Run or credential. Later configuration
@@ -81,16 +85,20 @@ preserves old evidence. Every operator still needs fresh authorization from the 
 
 ## Response and credential rules
 
-HTTP 200 responses use Cache-Control no-store, outcome and replayed. OpenAPI names
+HTTP 200 responses use Cache-Control no-store, outcome, replayed, and (except for
+`NOT_ENABLED`) the live effective `enforcement` (`ENFORCE` or `AUDIT`). OpenAPI names
 are ActionCheckResponse and ActionCheckOutcome; the SDK wraps the generated
-response in ActionCheckResult.
+response in ActionCheckResult. `PolicyRun.enforcement` freezes the mode at Run
+creation, while `ActionCheckResponse.enforcement` always reflects the current
+binding or Scene default configuration—so switching a binding between `AUDIT` and `ENFORCE` takes
+effect immediately even when an unexpired `DENY` Run is reused.
 
 | outcome | Required result and gateway behavior |
 | --- | --- |
-| NOT_ENABLED | replayed=false; no Run, evidence or credential; apply explicit routing policy after base authorization |
-| NEED_EVIDENCE | OPEN Run, frozen policyRevision and scoped submissionUrl; block execution |
+| NOT_ENABLED | replayed=false; no Run, evidence, enforcement or credential; apply explicit routing policy after base authorization |
+| NEED_EVIDENCE | OPEN Run, frozen policyRevision and scoped submissionUrl; block execution and collect evidence (in both `ENFORCE` and `AUDIT`) |
 | ALLOW | FINISHED/PASS/ALLOW and unexpired decision; resource platform still verifies current state and idempotency |
-| DENY | FINISHED Run and accepted finalSubmission; retain original evidence and block execution |
+| DENY | FINISHED Run and accepted finalSubmission; retain original evidence; block when `enforcement=ENFORCE`, observe-and-proceed when `enforcement=AUDIT` |
 
 New NEED_EVIDENCE returns its credential once. Reused OPEN Runs, including another
 operator's check, never return plaintext tokens. The gateway securely persists the first
@@ -122,6 +130,8 @@ case result.NeedsEvidence():
     // Block and dispatch evidence collection; persist the first credential securely.
 case result.IsAllowed():
     // Execute through the resource platform's state/idempotency check.
+case result.IsAuditDeny():
+    // Record/alert the honest DENY observation; allow execution to continue.
 case result.IsDenied():
     // Present accepted evidence; keep execution blocked.
 case result.IsNotEnabled():

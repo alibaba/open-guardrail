@@ -41,7 +41,7 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	exec("UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id='pol-1') WHERE scene_key='recovery'")
 	in := runapp.PolicyRunCreateInput{SceneKey: "recovery", BusinessID: "release/1001", ChangeSetJSON: "{}", ChangeSetDigest: digest, IdempotencyKey: "create-1", RequestDigest: digest, SubmissionTokenHash: digest, Now: 1000}
 	in.References = []resource.RunReference{{Kind: "app", ID: "payment"}, {Kind: "repo", ID: "org/payment"}}
-	run, created, err := store.Runs().CreatePolicyRun(ctx, scope, in)
+	run, created, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
 	if err != nil || !created || run.BusinessID == nil || *run.BusinessID != in.BusinessID || run.PolicyRevisionID != "rev-1" || run.DeadlineAt != 87400 {
 		t.Fatalf("run=%+v created=%v err=%v", run, created, err)
 	}
@@ -65,7 +65,7 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 			t.Fatalf("SQLite run time is not stored in the local timezone: %q %v", stored, err)
 		}
 	}
-	filtered, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "OPEN", "", "", "repo", "org/payment", 1, 0, "", 1000)
+	filtered, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "OPEN", "", "", "", "repo", "org/payment", 1, 0, "", 1000)
 	if err != nil || more || len(filtered) != 1 || filtered[0].ID != run.ID || len(filtered[0].References) != 2 {
 		t.Fatalf("filtered=%+v more=%v err=%v", filtered, more, err)
 	}
@@ -108,12 +108,12 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 		{name: "expired effective verdict", scope: scope, status: "EXPIRED", result: "UNKNOWN", now: 87401, want: 1},
 		{name: "expired no longer open", scope: scope, status: "OPEN", now: 87401},
 	} {
-		total, err := store.Runs().CountPolicyRuns(ctx, test.scope, test.scene, "", test.status, test.result, test.creator, test.kind, test.id, test.now)
+		total, err := store.Runs().CountPolicyRuns(ctx, test.scope, test.scene, "", test.status, test.result, "", test.creator, test.kind, test.id, test.now)
 		if err != nil || total != test.want {
 			t.Fatalf("count %s = %d, want %d: %v", test.name, total, test.want, err)
 		}
 	}
-	if items, _, err := store.Runs().ListPolicyRuns(ctx, otherScope, "", "", "", "", "", "repo", "org/payment", 10, 0, "", 1000); err != nil || len(items) != 0 {
+	if items, _, err := store.Runs().ListPolicyRuns(ctx, otherScope, "", "", "", "", "", "", "repo", "org/payment", 10, 0, "", 1000); err != nil || len(items) != 0 {
 		t.Fatalf("cross-project references=%+v err=%v", items, err)
 	}
 	explicit := in
@@ -122,17 +122,17 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	explicit.CanSelectRevision = true
 	explicit.IdempotencyKey = "create-explicit"
 	explicit.SubmissionTokenHash = strings.Repeat("b", 64)
-	selected, selectedCreated, err := store.Runs().CreatePolicyRun(ctx, scope, explicit)
+	selected, selectedCreated, _, err := store.Runs().CreatePolicyRun(ctx, scope, explicit)
 	if err != nil || !selectedCreated || selected.PolicyRevisionID != "rev-1" {
 		t.Fatalf("explicit revision run=%+v created=%v err=%v", selected, selectedCreated, err)
 	}
-	replay, created, err := store.Runs().CreatePolicyRun(ctx, scope, in)
+	replay, created, _, err := store.Runs().CreatePolicyRun(ctx, scope, in)
 	if err != nil || created || replay.ID != run.ID || len(replay.References) != 2 {
 		t.Fatalf("replay=%+v created=%v err=%v", replay, created, err)
 	}
 	changed := in
 	changed.RequestDigest = strings.Repeat("b", 64)
-	if _, _, err := store.Runs().CreatePolicyRun(ctx, scope, changed); !errors.Is(err, runapp.ErrIdempotencyConflict) {
+	if _, _, _, err := store.Runs().CreatePolicyRun(ctx, scope, changed); !errors.Is(err, runapp.ErrIdempotencyConflict) {
 		t.Fatalf("conflicting create: %v", err)
 	}
 	if _, err := store.Runs().ReplayPolicyRun(ctx, scope, "new-key", in.RequestDigest, in.Now); !errors.Is(err, runapp.ErrNotFound) {
@@ -217,15 +217,15 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	if err := store.db.QueryRowContext(ctx, "SELECT result_verdict,decision_verdict FROM guardrail_run WHERE run_id=$1", run.ID).Scan(&result, &decision); err != nil || result != "PASS" || decision != "ALLOW" {
 		t.Fatalf("result=%s decision=%s err=%v", result, decision, err)
 	}
-	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "FINISHED", "", scope.ActorID, "", "", 10, 0, "", 1005)
+	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "FINISHED", "", "", scope.ActorID, "", "", 10, 0, "", 1005)
 	if err != nil || more || len(page) != 1 || page[0].ID != run.ID || page[0].Decision == nil || *page[0].Decision != "ALLOW" {
 		t.Fatalf("finished page=%+v more=%v err=%v", page, more, err)
 	}
-	matching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "PASS", "", "", "", 10, 0, "", 1005)
+	matching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "PASS", "", "", "", "", 10, 0, "", 1005)
 	if err != nil || len(matching) != 1 || matching[0].ID != run.ID {
 		t.Fatalf("PASS filter=%+v err=%v", matching, err)
 	}
-	notMatching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "BLOCKED", "", "", "", 10, 0, "", 1005)
+	notMatching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "BLOCKED", "", "", "", "", 10, 0, "", 1005)
 	if err != nil || len(notMatching) != 0 {
 		t.Fatalf("BLOCKED filter=%+v err=%v", notMatching, err)
 	}
@@ -233,11 +233,11 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	next.IdempotencyKey = "another-attempt"
 	next.SubmissionTokenHash = strings.Repeat("c", 64)
 	next.Now = 1006
-	another, created, err := store.Runs().CreatePolicyRun(ctx, scope, next)
+	another, created, _, err := store.Runs().CreatePolicyRun(ctx, scope, next)
 	if err != nil || !created || another.ID == run.ID {
 		t.Fatalf("new key must create a separate Run: %v", err)
 	}
-	byBusinessID, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", in.BusinessID, "", "", "", "", "", 10, 0, "", 1006)
+	byBusinessID, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", in.BusinessID, "", "", "", "", "", "", 10, 0, "", 1006)
 	if err != nil || more || len(byBusinessID) != 2 || byBusinessID[0].ID != another.ID || byBusinessID[1].ID != run.ID || byBusinessID[0].BusinessID == nil || *byBusinessID[0].BusinessID != in.BusinessID {
 		t.Fatalf("business page=%+v more=%v err=%v", byBusinessID, more, err)
 	}

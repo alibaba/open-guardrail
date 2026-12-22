@@ -27,7 +27,7 @@ func TestDraftBindingRunKeepsItsSpec(t *testing.T) {
 				t.Fatal(err)
 			}
 			runScope := runapp.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "admin"}
-			published, created, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
+			published, created, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
 				SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: strings.Repeat("a", 64),
 				RequestDigest: strings.Repeat("b", 64), SubmissionTokenHash: strings.Repeat("e", 64),
 				IdempotencyKey: "published", Now: time.Now().Unix(),
@@ -66,7 +66,7 @@ func TestDraftBindingRunKeepsItsSpec(t *testing.T) {
 				if key == "second" {
 					tokenHash = strings.Repeat("d", 64)
 				}
-				run, created, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
+				run, created, _, err := store.Runs().CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
 					SceneKey: "recovery", ResourceGroups: [][]resource.Reference{{ref}}, ChangeSetJSON: "{}",
 					ChangeSetDigest: strings.Repeat("a", 64), RequestDigest: strings.Repeat("b", 64),
 					SubmissionTokenHash: tokenHash, IdempotencyKey: key, Now: time.Now().Unix(),

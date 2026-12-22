@@ -6,10 +6,30 @@ import (
 	"github.com/alibaba/open-guardrail/extension/resource"
 )
 
+const (
+	EnforcementEnforce = "ENFORCE"
+	EnforcementAudit   = "AUDIT"
+)
+
+func ValidEnforcement(value string) bool {
+	return value == EnforcementEnforce || value == EnforcementAudit
+}
+
+func NormalizeEnforcement(value string) (string, bool) {
+	if value == "" {
+		return EnforcementAudit, true
+	}
+	if !ValidEnforcement(value) {
+		return "", false
+	}
+	return value, true
+}
+
 type Binding struct {
 	Resource         resource.Reference `json:"resource"`
 	PolicyID         string             `json:"policyId"`
 	PolicyRevisionID *string            `json:"policyRevisionId,omitempty"`
+	Enforcement      string             `json:"enforcement,omitempty"`
 }
 
 type BindingPage struct {
@@ -28,6 +48,9 @@ func (s *Service) PutBinding(ctx context.Context, scope Scope, scene string, bin
 
 func (s *Service) PutBindingWithOptions(ctx context.Context, scope Scope, scene string, binding Binding, options BindingWriteOptions) (Binding, error) {
 	if !binding.Resource.Valid() || binding.PolicyID == "" || (binding.PolicyRevisionID != nil && *binding.PolicyRevisionID == "") {
+		return Binding{}, ErrInvalid
+	}
+	if binding.Enforcement != "" && !ValidEnforcement(binding.Enforcement) {
 		return Binding{}, ErrInvalid
 	}
 	return s.repository.PutBindingWithOptions(ctx, scope, scene, binding, options)

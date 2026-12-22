@@ -22,7 +22,7 @@ func scanSceneModel(row scanner) (spec.SceneModel, error) {
 	var defaultID, createdBy, updatedBy sql.NullString
 	var createdAt, updatedAt nullUnixSecond
 	var plugins []byte
-	err := row.Scan(&m.Key, &m.Name, &defaultID, &m.RunTTLSeconds, &plugins, &createdBy, &createdAt, &updatedBy, &updatedAt)
+	err := row.Scan(&m.Key, &m.Name, &defaultID, &m.DefaultEnforcement, &m.RunTTLSeconds, &plugins, &createdBy, &createdAt, &updatedBy, &updatedAt)
 	if err != nil {
 		return spec.SceneModel{}, specError(err)
 	}
@@ -33,6 +33,8 @@ func scanSceneModel(row scanner) (spec.SceneModel, error) {
 	}
 	if defaultID.Valid {
 		m.DefaultPolicyID = &defaultID.String
+	} else {
+		m.DefaultEnforcement = ""
 	}
 	if createdBy.Valid {
 		m.CreatedBy = &createdBy.String
@@ -113,7 +115,7 @@ func scanPolicyModel(row scanner) (spec.Policy, error) {
 
 const policyModelColumns = "p.policy_id,p.scene_key,p.name,p.lifecycle_state,a.policy_revision_id,p.source_key,p.source_json"
 const policyModelFrom = " FROM policy p JOIN scene s ON s.workspace_id=p.workspace_id AND s.project_id=p.project_id AND s.scene_key=p.scene_key AND s.deleted_at IS NULL LEFT JOIN policy_revision a ON a.id=p.active_revision_id"
-const sceneModelColumns = "scene_key,name,(SELECT policy_id FROM policy WHERE id=scene.default_policy_id),run_ttl_seconds,plugins_json,created_by,created_at,updated_by,updated_at"
+const sceneModelColumns = "scene_key,name,(SELECT policy_id FROM policy WHERE id=scene.default_policy_id),default_enforcement,run_ttl_seconds,plugins_json,created_by,created_at,updated_by,updated_at"
 
 func policyByID(ctx context.Context, q adminQueryer, scope spec.Scope, id string) (spec.Policy, error) {
 	p, err := scanPolicyModel(q.QueryRowContext(ctx, "SELECT "+policyModelColumns+policyModelFrom+" WHERE p.policy_id=$1 AND p.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$2) AND p.project_id=(SELECT id FROM project WHERE project_id=$3)", id, scope.WorkspaceID, scope.ProjectID))
@@ -581,7 +583,7 @@ func (s *Specs) ActivatePolicyRevision(ctx context.Context, scope spec.Scope, po
 func sameOptionalID(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
-func (s *Specs) SetDefaultPolicy(ctx context.Context, scope spec.Scope, sceneKey string, policyID, expected *string) (spec.SceneModel, error) {
+func (s *Specs) SetDefaultPolicy(ctx context.Context, scope spec.Scope, sceneKey string, policyID, expected *string, mode ...string) (spec.SceneModel, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return spec.SceneModel{}, specError(err)
@@ -623,7 +625,17 @@ func (s *Specs) SetDefaultPolicy(ctx context.Context, scope spec.Scope, sceneKey
 			return spec.SceneModel{}, spec.ErrConflict
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id=$1),updated_by=$2,updated_at=$3 WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$4) AND project_id=(SELECT id FROM project WHERE project_id=$5) AND scene_key=$6 AND deleted_at IS NULL", policyID, scope.ActorID, s.driver.storedTime(time.Now().Unix()), scope.WorkspaceID, scope.ProjectID, sceneKey); err != nil {
+	enforcement := scene.DefaultEnforcement
+	if policyID == nil || scene.DefaultPolicyID == nil {
+		enforcement = spec.EnforcementAudit
+	}
+	if len(mode) > 0 {
+		if len(mode) != 1 || policyID == nil || !spec.ValidEnforcement(mode[0]) {
+			return spec.SceneModel{}, spec.ErrInvalid
+		}
+		enforcement = mode[0]
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id=$1),default_enforcement=$2,updated_by=$3,updated_at=$4 WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$5) AND project_id=(SELECT id FROM project WHERE project_id=$6) AND scene_key=$7 AND deleted_at IS NULL", policyID, enforcement, scope.ActorID, s.driver.storedTime(time.Now().Unix()), scope.WorkspaceID, scope.ProjectID, sceneKey); err != nil {
 		return spec.SceneModel{}, specError(err)
 	}
 	if err = specAudit(ctx, tx, s.driver, scope, "scene_default_policy_changed", "scene", sceneKey); err != nil {
@@ -907,7 +919,8 @@ func (s *Specs) CommitSceneInitialization(ctx context.Context, scope spec.Scope,
 		return spec.InitializedScene{}, false, specError(err)
 	}
 	if input.SetAsDefault {
-		if _, err = tx.ExecContext(ctx, "UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id=$1) WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$2) AND project_id=(SELECT id FROM project WHERE project_id=$3) AND scene_key=$4 AND deleted_at IS NULL", policy.ID, scope.WorkspaceID, scope.ProjectID, sceneKey); err != nil {
+		scene.DefaultEnforcement, _ = spec.NormalizeEnforcement(input.DefaultEnforcement)
+		if _, err = tx.ExecContext(ctx, "UPDATE scene SET default_policy_id=(SELECT id FROM policy WHERE policy_id=$1),default_enforcement=$2 WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$3) AND project_id=(SELECT id FROM project WHERE project_id=$4) AND scene_key=$5 AND deleted_at IS NULL", policy.ID, scene.DefaultEnforcement, scope.WorkspaceID, scope.ProjectID, sceneKey); err != nil {
 			return spec.InitializedScene{}, false, specError(err)
 		}
 		scene.DefaultPolicyID = &policy.ID

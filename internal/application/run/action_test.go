@@ -66,8 +66,8 @@ func TestActionDenialIncludesFinalSubmission(t *testing.T) {
 	expires := svc.nowUnix() + 60
 	result, decision, id := "BLOCKED", "DENY", "sub-1"
 	current := PolicyRun{ID: "run-1", Status: "FINISHED", Result: &result, Decision: &decision, DecisionExpiresAt: &expires, FinalSubmissionID: &id}
-	out, err := svc.actionResult(context.Background(), Scope{}, current, true, "")
-	if err != nil || out.Outcome != "DENY" || out.FinalSubmission == nil || out.FinalSubmission.ID != id || out.SubmissionCredential != nil {
+	out, err := svc.actionResult(context.Background(), Scope{}, createResult{run: current, enforcement: "AUDIT"})
+	if err != nil || out.Outcome != "DENY" || out.Enforcement != "AUDIT" || out.FinalSubmission == nil || out.FinalSubmission.ID != id || out.SubmissionCredential != nil {
 		t.Fatalf("denial: %+v %v", out, err)
 	}
 }

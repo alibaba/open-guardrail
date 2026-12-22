@@ -36,7 +36,7 @@ func TestRunDeadlineAfterDatabaseWait(t *testing.T) {
 					runs := store.Runs()
 					digest := strings.Repeat("a", 64)
 					runScope := runapp.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "agent", SubmissionCredentialHash: digest}
-					created, _, err := runs.CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
+					created, _, _, err := runs.CreatePolicyRun(ctx, runScope, runapp.PolicyRunCreateInput{
 						SceneKey: "recovery", ChangeSetJSON: "{}", ChangeSetDigest: digest, RequestDigest: digest,
 						IdempotencyKey: "create", SubmissionTokenHash: runScope.SubmissionCredentialHash, Now: 1000,
 					})

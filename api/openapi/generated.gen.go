@@ -65,6 +65,24 @@ func (e Decision) Valid() bool {
 	}
 }
 
+// Defines values for Enforcement.
+const (
+	AUDIT   Enforcement = "AUDIT"
+	ENFORCE Enforcement = "ENFORCE"
+)
+
+// Valid indicates whether the value is a known member of the Enforcement enum.
+func (e Enforcement) Valid() bool {
+	switch e {
+	case AUDIT:
+		return true
+	case ENFORCE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Alive HealthStatus = "alive"
@@ -613,6 +631,8 @@ type ActionCheckOutcome string
 
 // ActionCheckResponse defines model for ActionCheckResponse.
 type ActionCheckResponse struct {
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement     *Enforcement       `json:"enforcement,omitempty"`
 	FinalSubmission *StoredSubmission  `json:"finalSubmission,omitempty"`
 	Outcome         ActionCheckOutcome `json:"outcome"`
 	PolicyRevision  *PolicyRevision    `json:"policyRevision,omitempty"`
@@ -721,6 +741,9 @@ type DirectAdminList struct {
 	Maintainers []string `json:"maintainers"`
 }
 
+// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+type Enforcement string
+
 // Error defines model for Error.
 type Error struct {
 	Code    string `json:"code"`
@@ -740,9 +763,11 @@ type HealthStatus string
 
 // InitializeSceneRequest defines model for InitializeSceneRequest.
 type InitializeSceneRequest struct {
-	DefaultPolicyName string        `json:"defaultPolicyName"`
-	Name              string        `json:"name"`
-	Plugins           *ScenePlugins `json:"plugins,omitempty"`
+	// DefaultEnforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	DefaultEnforcement *Enforcement  `json:"defaultEnforcement,omitempty"`
+	DefaultPolicyName  string        `json:"defaultPolicyName"`
+	Name               string        `json:"name"`
+	Plugins            *ScenePlugins `json:"plugins,omitempty"`
 
 	// SetAsDefault Use the initial Policy as the fallback for resources without a matching binding.
 	SetAsDefault *bool  `json:"setAsDefault,omitempty"`
@@ -787,6 +812,8 @@ type PolicyLifecycleState string
 
 // PolicyBinding defines model for PolicyBinding.
 type PolicyBinding struct {
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement      *Enforcement      `json:"enforcement,omitempty"`
 	PolicyId         string            `json:"policyId"`
 	PolicyRevisionId *string           `json:"policyRevisionId,omitempty"`
 	Resource         ResourceReference `json:"resource"`
@@ -842,10 +869,13 @@ type PolicyRun struct {
 	CreatedAt       int64           `json:"createdAt"`
 
 	// CreatedBy Actor recorded when the Run was created.
-	CreatedBy          *string         `json:"createdBy,omitempty"`
-	DeadlineAt         int64           `json:"deadlineAt"`
-	Decision           *Decision       `json:"decision,omitempty"`
-	DecisionExpiresAt  *int64          `json:"decisionExpiresAt,omitempty"`
+	CreatedBy         *string   `json:"createdBy,omitempty"`
+	DeadlineAt        int64     `json:"deadlineAt"`
+	Decision          *Decision `json:"decision,omitempty"`
+	DecisionExpiresAt *int64    `json:"decisionExpiresAt,omitempty"`
+
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement        *Enforcement    `json:"enforcement,omitempty"`
 	ExpiredAt          *int64          `json:"expiredAt,omitempty"`
 	FinalSubmissionId  *string         `json:"finalSubmissionId,omitempty"`
 	FinishedAt         *int64          `json:"finishedAt,omitempty"`
@@ -889,10 +919,13 @@ type PolicyRunSummary struct {
 	CreatedAt       int64   `json:"createdAt"`
 
 	// CreatedBy Actor recorded when the Run was created.
-	CreatedBy          *string                `json:"createdBy,omitempty"`
-	DeadlineAt         int64                  `json:"deadlineAt"`
-	Decision           *Decision              `json:"decision,omitempty"`
-	DecisionExpiresAt  *int64                 `json:"decisionExpiresAt,omitempty"`
+	CreatedBy         *string   `json:"createdBy,omitempty"`
+	DeadlineAt        int64     `json:"deadlineAt"`
+	Decision          *Decision `json:"decision,omitempty"`
+	DecisionExpiresAt *int64    `json:"decisionExpiresAt,omitempty"`
+
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement        *Enforcement           `json:"enforcement,omitempty"`
 	ExpiredAt          *int64                 `json:"expiredAt,omitempty"`
 	FinalSubmissionId  *string                `json:"finalSubmissionId,omitempty"`
 	FinishedAt         *int64                 `json:"finishedAt,omitempty"`
@@ -925,9 +958,12 @@ type PublishPolicyRevisionRequest struct {
 
 // PutBindingRequest defines model for PutBindingRequest.
 type PutBindingRequest struct {
-	AllowDraft       *bool   `json:"allowDraft,omitempty"`
-	PolicyId         string  `json:"policyId"`
-	PolicyRevisionId *string `json:"policyRevisionId,omitempty"`
+	AllowDraft *bool `json:"allowDraft,omitempty"`
+
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement      *Enforcement `json:"enforcement,omitempty"`
+	PolicyId         string       `json:"policyId"`
+	PolicyRevisionId *string      `json:"policyRevisionId,omitempty"`
 }
 
 // RenamePolicyRequest defines model for RenamePolicyRequest.
@@ -1061,13 +1097,16 @@ type SceneModel struct {
 	CreatedAt *int64 `json:"createdAt"`
 
 	// CreatedBy Authenticated creator; null only when historical attribution is unknown.
-	CreatedBy       *string       `json:"createdBy"`
-	DefaultPolicyId *string       `json:"defaultPolicyId,omitempty"`
-	Inherited       *bool         `json:"inherited,omitempty"`
-	Key             SceneKey      `json:"key"`
-	Name            string        `json:"name"`
-	Plugins         *ScenePlugins `json:"plugins,omitempty"`
-	RunTtlSeconds   int64         `json:"runTtlSeconds"`
+	CreatedBy *string `json:"createdBy"`
+
+	// DefaultEnforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	DefaultEnforcement *Enforcement  `json:"defaultEnforcement,omitempty"`
+	DefaultPolicyId    *string       `json:"defaultPolicyId,omitempty"`
+	Inherited          *bool         `json:"inherited,omitempty"`
+	Key                SceneKey      `json:"key"`
+	Name               string        `json:"name"`
+	Plugins            *ScenePlugins `json:"plugins,omitempty"`
+	RunTtlSeconds      int64         `json:"runTtlSeconds"`
 
 	// SceneAdmin The caller has a direct administrator grant for this scene.
 	SceneAdmin *bool `json:"sceneAdmin,omitempty"`
@@ -1087,7 +1126,9 @@ type ScenePlugins = resource.Plugins
 
 // SetDefaultPolicyRequest defines model for SetDefaultPolicyRequest.
 type SetDefaultPolicyRequest struct {
-	ExpectedDefaultPolicyId *string `json:"expectedDefaultPolicyId"`
+	// DefaultEnforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	DefaultEnforcement      *Enforcement `json:"defaultEnforcement,omitempty"`
+	ExpectedDefaultPolicyId *string      `json:"expectedDefaultPolicyId"`
 
 	// PolicyId Explicit null clears the fallback without removing bindings.
 	PolicyId *string `json:"policyId"`
@@ -1199,6 +1240,9 @@ type RunCreatorFilter = string
 
 // RunCursor defines model for RunCursor.
 type RunCursor = string
+
+// RunEnforcementFilter Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+type RunEnforcementFilter = Enforcement
 
 // RunIncludeTotal defines model for RunIncludeTotal.
 type RunIncludeTotal = bool
@@ -1356,6 +1400,9 @@ type ListManagedPolicyRunsParams struct {
 	// Result Optional exact final verdict. An overdue OPEN Run matches UNKNOWN as its effective status is EXPIRED.
 	Result *RunResultFilter `form:"result,omitempty" json:"result,omitempty"`
 
+	// Enforcement Optional frozen Run enforcement mode (ENFORCE or AUDIT).
+	Enforcement *RunEnforcementFilter `form:"enforcement,omitempty" json:"enforcement,omitempty"`
+
 	// SceneKey Optional exact Scene key.
 	SceneKey *RunSceneFilter `form:"sceneKey,omitempty" json:"sceneKey,omitempty"`
 
@@ -1483,6 +1530,9 @@ type ListPolicyRunsParams struct {
 
 	// Result Optional exact final verdict. An overdue OPEN Run matches UNKNOWN as its effective status is EXPIRED.
 	Result *RunResultFilter `form:"result,omitempty" json:"result,omitempty"`
+
+	// Enforcement Optional frozen Run enforcement mode (ENFORCE or AUDIT).
+	Enforcement *RunEnforcementFilter `form:"enforcement,omitempty" json:"enforcement,omitempty"`
 
 	// SceneKey Optional exact Scene key.
 	SceneKey *RunSceneFilter `form:"sceneKey,omitempty" json:"sceneKey,omitempty"`
@@ -4014,6 +4064,18 @@ func NewListManagedPolicyRunsRequest(server string, params *ListManagedPolicyRun
 
 		}
 
+		if params.Enforcement != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "enforcement", *params.Enforcement, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.SceneKey != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sceneKey", *params.SceneKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -5212,6 +5274,18 @@ func NewListPolicyRunsRequest(server string, params *ListPolicyRunsParams) (*htt
 		if params.Result != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "result", *params.Result, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Enforcement != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "enforcement", *params.Enforcement, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -13776,6 +13850,19 @@ func (siw *ServerInterfaceWrapper) ListManagedPolicyRuns(w http.ResponseWriter, 
 		return
 	}
 
+	// ------------- Optional query parameter "enforcement" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "enforcement", r.URL.Query(), &params.Enforcement, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "enforcement"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enforcement", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sceneKey" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sceneKey", r.URL.Query(), &params.SceneKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -14826,6 +14913,19 @@ func (siw *ServerInterfaceWrapper) ListPolicyRuns(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "enforcement" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "enforcement", r.URL.Query(), &params.Enforcement, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "enforcement"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enforcement", Err: err})
 		}
 		return
 	}

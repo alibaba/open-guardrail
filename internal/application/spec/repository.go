@@ -31,7 +31,7 @@ type Repository interface {
 	// CommitPolicyRevision rechecks the reviewed Draft under its write lock.
 	CommitPolicyRevision(ctx context.Context, scope Scope, input PublicationInput) (PolicyRevision, bool, error)
 	ActivatePolicyRevision(ctx context.Context, scope Scope, policyID, revisionID string, expected *string) (Policy, error)
-	SetDefaultPolicy(ctx context.Context, scope Scope, sceneKey string, policyID, expected *string) (SceneModel, error)
+	SetDefaultPolicy(ctx context.Context, scope Scope, sceneKey string, policyID, expected *string, mode ...string) (SceneModel, error)
 	UpdateScene(ctx context.Context, scope Scope, sceneKey string, ttl *int64, plugins *resource.Plugins) (SceneModel, error)
 	RenameScene(ctx context.Context, scope Scope, sceneKey, name string) (SceneModel, error)
 	DeleteScene(ctx context.Context, scope Scope, sceneKey string) error
