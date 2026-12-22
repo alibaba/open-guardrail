@@ -1,12 +1,12 @@
 # Third-party dependency license review
 
-This review covers the union of module closures linked into both public commands
-for every release target, plus the complete transitive closure of the pinned
-OpenAPI generator. The public build excludes all private modules.
+This review covers the dependencies of all public commands under `cmd/`,
+including the MCP, Pack and Hook plugins, for every release target. It also
+covers the transitive dependencies of the pinned OpenAPI generator.
 
 ## Result
 
-- Inventory updated on 2026-12-09: 27 runtime modules and 17 tool modules.
+- The 2026-12-12 inventory covers 28 runtime modules and 17 tool modules.
 - The runtime and tool closure contains only the reviewed MIT, BSD-3-Clause and
   Apache-2.0 module-level labels; no private dependency is recorded.
 - These are module-level findings, not an exhaustive per-file legal audit.
