@@ -5,6 +5,7 @@
   let items = [], nextCursor = "", cursors = [""];
 
   let detailVersion = 0, evidenceVersion = 0, historyVersion = 0, visibleRun = null;
+  let expiryTimer, checkNames = new Map();
   let historyCursors = [0], historyNext = null, currentSubmission = null, retryEvidence = null;
   const validID = value => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value);
 
@@ -68,14 +69,22 @@
     setText(el("run-submission-state"), key); el("run-submission-state").hidden = false;
     el("run-submission-state").dataset.state = error ? "error" : "info";
   }
-  function clearEvidence() {
-    evidenceVersion++; historyVersion++; currentSubmission = null; retryEvidence = null;
-    historyCursors = [0]; historyNext = null;
+  function clearSubmission() {
+    currentSubmission = null;
+    el("run-final-note").hidden = true;
+    el("run-final-reason").textContent = "";
     el("run-checks").replaceChildren(); el("run-submission-json").textContent = "";
-    el("run-submission-select").replaceChildren(); el("run-submission-history").hidden = true;
     el("run-submission-content").hidden = true; el("retry-run-submission").hidden = true;
   }
+  function clearEvidence() {
+    evidenceVersion++; historyVersion++; retryEvidence = null;
+    historyCursors = [0]; historyNext = null;
+    clearSubmission();
+    el("run-submission-select").replaceChildren(); el("run-submission-history").hidden = true;
+  }
   function leaveDetail() {
+    window.clearTimeout?.(expiryTimer);
+    checkNames.clear();
     detailVersion++; visibleRun = null; clearEvidence();
     el("export-run-report").hidden = true; el("export-run-report").disabled = false;
     el("run-detail-content").hidden = true; el("run-detail-message").textContent = "";
@@ -89,6 +98,36 @@
     if (structured) { try { content = JSON.stringify(JSON.parse(value), null, 2); } catch { /* Plain text is valid evidence. */ } }
     description.append(node(structured ? "pre" : "span", content)); row.append(term, description); list.append(row);
   }
+  function updateOutcome() {
+    window.clearTimeout?.(expiryTimer);
+    const run = visibleRun;
+    if (!run) return;
+    const until = run.decisionExpiresAt;
+    const known = Number.isSafeInteger(until) && Number.isFinite(new Date(until * 1000).getTime());
+    const remaining = known ? until * 1000 - Date.now() : null;
+    const expired = known && remaining <= 0;
+    const state = el("run-expiry-state");
+    state.removeAttribute("data-i18n");
+    state.textContent = "";
+    if (expired) setText(state, "runElapsed");
+    else if (!known && run.decision) setText(state, "runTimeMissing");
+    if (remaining > 0) expiryTimer = window.setTimeout?.(updateOutcome, Math.min(remaining, 2147483647));
+    const outcome = el("run-outcome");
+    outcome.dataset.expired = String(expired);
+    let next = "runAwait";
+    if (run.status === "EXPIRED") next = "runTimeoutHelp";
+    else if (run.result === "UNKNOWN") next = "runCollect";
+    else if (run.decision === "DENY" || run.result === "BLOCKED") next = "runRepair";
+    else if (expired) next = "runRecheck";
+    else if (known && run.status === "FINISHED" && run.result === "PASS" && run.decision === "ALLOW") next = "runVerify";
+    outcome.dataset.guidance = next;
+    setText(el("run-next"), next);
+    const label = statusText(run.status);
+    el("run-detail-status").textContent = label.toUpperCase() === run.status ? run.status : label + " · " + run.status;
+    setTime(el("run-decision-expires"), known ? until : null);
+  }
+  document.addEventListener?.("visibilitychange", updateOutcome);
+
   function renderSubmission(submission) {
     currentSubmission = submission;
     el("run-detail-submission").textContent = "#" + submission.submissionNo;
@@ -97,10 +136,21 @@
     el("run-submission-summary").textContent = text(submission.summary);
     setTime(el("run-submission-created"), submission.createdAt);
     el("run-history-note").hidden = submission.id === visibleRun.finalSubmissionId;
-    el("run-checks").replaceChildren(...(submission.snapshot.checks || []).map(check => {
+    const priority = check => check.verdict === "BLOCKED" ? 0 : check.verdict === "PASS" ? 2 : 1;
+    const checks = [...(submission.snapshot.checks || [])].sort((a,b) => priority(a) - priority(b));
+    if (submission.id === visibleRun.finalSubmissionId) {
+      const reason = checks.find(check => priority(check) < 2 && check.summary)?.summary;
+      const summary = reason || submission.summary;
+      el("run-final-note").hidden = !summary;
+      el("run-final-reason").textContent = summary?.length > 220 ? summary.slice(0,220) + "…" : summary || "";
+    }
+    el("run-checks").replaceChildren(...checks.map(check => {
       const card = node("article", null, "run-check"), heading = node("div", null, "run-evidence-toolbar");
       const verdict = ["PASS", "BLOCKED", "UNKNOWN"].includes(check.verdict) ? check.verdict : "UNKNOWN";
-      heading.append(node("h3", check.checkId), node("span", verdict, "badge verdict-" + verdict.toLowerCase()));
+      const name = checkNames.get(check.checkId);
+      const title = node("h3", name || check.checkId);
+      if (name) title.append(node("code", check.checkId));
+      heading.append(title, node("span", verdict, "badge verdict-" + verdict.toLowerCase()));
       card.append(heading, node("p", text(check.summary)));
       if (!check.evidence?.length) { const empty = node("p"); setText(empty, "noCheckEvidence"); card.append(empty); }
       for (const evidence of check.evidence || []) {
@@ -112,7 +162,12 @@
         if (Number.isFinite(observed)) setTime(fields.children[0].children[1].children[0], observed / 1000);
         evidenceField(fields, "resultSummary", evidence.resultSummary, true);
         evidenceField(collection, "querySummary", evidence.querySummary);
-        if (evidence.reference) evidenceField(collection, "evidenceReference", evidence.reference);
+        if (evidence.reference) {
+          // Keep full references (including query strings) behind disclosure.
+          const source = /^[a-z][a-z0-9+.-]+:/i.exec(evidence.reference)?.[0];
+          if (source) evidenceField(fields, "runEvidenceSource", source.slice(0,-1));
+          evidenceField(collection, "evidenceReference", evidence.reference);
+        }
         details.append(collection); card.append(fields, details);
       }
       return card;
@@ -123,8 +178,7 @@
   async function loadSubmission(id) {
     const run = visibleRun, current = detailVersion, serial = ++evidenceVersion;
     if (!run) return;
-    currentSubmission = null; el("run-checks").replaceChildren(); el("run-submission-json").textContent = "";
-    el("run-submission-content").hidden = true; el("retry-run-submission").hidden = true;
+    clearSubmission();
     evidenceMessage("evidenceLoading"); retryEvidence = () => loadSubmission(id);
     try {
       if (!validID(id)) throw {};
@@ -141,9 +195,8 @@
   async function loadHistory(before = 0, stack = [0]) {
     const run = visibleRun, current = detailVersion, serial = ++historyVersion;
     if (!run) return;
-    evidenceVersion++; currentSubmission = null;
-    el("run-checks").replaceChildren(); el("run-submission-json").textContent = "";
-    el("run-submission-content").hidden = true; el("retry-run-submission").hidden = true;
+    evidenceVersion++;
+    clearSubmission();
     for (const id of ["run-submission-select", "newer-submissions", "older-submissions"]) el(id).disabled = true;
     evidenceMessage("evidenceLoading"); retryEvidence = () => loadHistory(before, stack);
     try {
@@ -293,15 +346,16 @@
       const run = await request("/api/v1alpha1/runs/" + encodeURIComponent(id));
       if (current !== detailVersion) return false;
       if (run.id !== id || !run.policyRevisionId || !run.specDigest) throw {};
-      const revision = await request("/runtime/v1alpha1/runs/" + encodeURIComponent(id) + "/policy-revision");
+      const revision = await request("/console/runs/" + encodeURIComponent(id) + "/policy-revision");
       if (current !== detailVersion) return false;
       if (revision.id !== run.policyRevisionId || revision.digest !== run.specDigest) throw {};
       visibleRun = run;
+      checkNames = new Map(Object.entries(revision.checkNames || {}));
       el("export-run-report").hidden = false;
       el("run-detail-id").textContent = run.id;
-      el("run-detail-business").textContent = text(run.businessId);
+      setText(el("run-identity-label"), run.businessId ? "businessId" : "runId");
+      el("run-detail-business").textContent = run.businessId || run.id;
       el("run-detail-scene").textContent = run.sceneKey;
-      el("run-detail-status").textContent = run.status;
       el("run-detail-status").className = "badge " + run.status.toLowerCase();
       const spec = el("run-detail-spec");
       const digest = " · SHA-256: " + run.specDigest;
@@ -317,7 +371,7 @@
       el("run-detail-decision").removeAttribute("data-i18n");
       if (run.decision) el("run-detail-decision").textContent = run.decision;
       else setText(el("run-detail-decision"), run.status === "EXPIRED" ? "runTimedOut" : "noDecision");
-      setTime(el("run-decision-expires"), run.decisionExpiresAt);
+      updateOutcome();
       setTime(el("run-detail-created"), run.createdAt);
       setTime(el("run-detail-deadline"), run.deadlineAt);
       setTime(el("run-detail-terminal"), run.finishedAt || run.expiredAt);
@@ -368,6 +422,7 @@
       if (busy) resetList();
     },
     refreshLanguage() {
+      updateOutcome();
       if (loaded) renderList(); else updateCount();
       document.querySelectorAll("[data-run-time]").forEach(element => {
         element.textContent = formatTime(Number(element.dataset.runTime));

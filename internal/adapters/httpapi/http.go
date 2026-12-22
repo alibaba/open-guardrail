@@ -159,8 +159,30 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Management console is disabled in API-only mode; use the HTTP API")
 		return
 	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/console/runs/") && strings.HasSuffix(r.URL.Path, "/policy-revision") {
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/console/runs/"), "/policy-revision")
+		s.runRevision(w, r, id, true)
+		return
+	}
 	switch r.URL.Path {
-	case "/", "/index.html", "/app.js", "/i18n.js", "/specs.js", "/runs.js", "/audit.js", "/export.js", "/console.js", "/editor.js", "/style.css", "/select-arrow.svg", "/favicon.svg":
+	case "/console/overview.json":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		scope, ok := s.managedRunScope(w, r)
+		if !ok {
+			return
+		}
+		overview, err := s.options.ModelRuns.Overview(r.Context(), scope)
+		if err != nil {
+			s.modelRunError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, overview)
+	case "/", "/index.html", "/app.js", "/overview.js", "/i18n.js", "/specs.js", "/runs.js", "/audit.js", "/export.js", "/console.js", "/editor.js", "/style.css", "/select-arrow.svg", "/favicon.svg":
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			w.WriteHeader(http.StatusMethodNotAllowed)

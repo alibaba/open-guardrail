@@ -13,6 +13,10 @@
   }
 
   function navigate(view) {
+    if (view !== "overview") window.OverviewUI?.leave();
+    el("overview-view").hidden = view !== "overview";
+    if (view === "overview") el("nav-overview").setAttribute("aria-current", "page");
+    else el("nav-overview").removeAttribute("aria-current");
     if (view !== "runs") window.RunUI?.leave();
     window.scrollTo({top: 0});
     if (view !== "audit") window.AuditUI?.leave();
@@ -42,15 +46,16 @@
     const value = window.location.hash.replace(/^#\/?/, "");
     const [path, ...queryParts] = value.split("?");
     const query = queryParts.join("?");
-    const parts = (path || "scenes").split("/").map(part => {
+    const parts = (path || "overview").split("/").map(part => {
       try { return decodeURIComponent(part); } catch { return ""; }
     });
     return {parts, params: new URLSearchParams(query)};
   }
   function route() {
-    if (!window.location.hash) { go("scenes", true); return; }
+    if (!window.location.hash) { go("overview", true); return; }
     const {parts: [view, id], params} = routeState();
     if (view !== "scenes" || !id) window.SpecUI?.leave();
+    if (view === "overview" && !id) { navigate("overview"); window.OverviewUI.show(); return; }
     if (view === "audit" && !id) { navigate("audit"); window.AuditUI?.route(params); return; }
     if (view === "settings" && !id) { navigate("settings"); return; }
     if (view === "runs") {
@@ -60,6 +65,7 @@
     }
     if (view === "scenes" || !view) {
       navigate("scenes");
+      window.SpecUI?.ensureLoaded?.();
       if (id) window.SpecUI?.open(id); else list();
       return;
     }
@@ -160,6 +166,7 @@
       }
     },
   };
+  el("nav-overview").addEventListener("click", () => go("overview"));
   el("nav-scenes").addEventListener("click", () => go("scenes"));
   el("nav-runs").addEventListener("click", () => go("runs"));
   el("nav-audit").addEventListener("click", () => go("audit"));

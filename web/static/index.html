@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/i18n.js" defer></script>
 <script src="/console.js" defer></script>
+<script src="/overview.js" defer></script>
 <script src="/editor.js" defer></script>
 <script src="/specs.js" defer></script>
 <script src="/export.js" defer></script>
@@ -25,6 +26,7 @@
 </div>
 <p class="nav-caption" data-i18n="workspaceNav">WORKSPACE</p>
 <nav aria-label="Main">
+<button id="nav-overview" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z"/></svg><span data-i18n="overview">Overview</span></button>
 <button id="nav-scenes" class="nav-item" type="button" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span data-i18n="scenesTitle">Scenes and Policies</span></button>
 <button id="nav-runs" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="7" cy="5" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="7" cy="19" r="1"/></svg><span data-i18n="runsTitle">Runs</span></button>
 <button id="nav-settings" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span data-i18n="serviceSettings">Service settings</span></button>
@@ -36,6 +38,12 @@
 <div class="workspace-content">
 <p id="message" role="status" aria-live="polite" data-i18n="connecting">Connecting…</p>
 <section id="home" hidden>
+<section id="overview-view" hidden>
+<div class="page-heading"><div><p class="eyebrow">OpenGuardrail</p><h1 data-i18n="overview">Overview</h1></div>
+<button id="overview-refresh" class="secondary" type="button" data-i18n="overviewRefresh">Refresh</button></div>
+<p id="overview-message" role="status"></p>
+<div id="overview-content"></div>
+</section>
 <div id="scenes">
 <div id="scene-page-heading" class="page-heading"><div><p class="eyebrow" data-i18n="policyWorkspace">POLICY WORKSPACE</p><h1 data-i18n="scenesTitle">Scenes and Policies</h1>
 <p data-i18n="scenesIntro">Configure the checks for a scenario. Draft edits do not change the active version.</p>
@@ -120,9 +128,20 @@
 <p id="run-detail-message" role="status" aria-live="polite"></p>
 <div id="run-detail-content" hidden>
 <div class="detail-heading run-heading"><h1 id="run-detail-scene"></h1><span id="run-detail-status" class="badge"></span></div>
-<p class="run-business"><span data-i18n="businessId">Business ID</span>: <code id="run-detail-business"></code></p>
+<p class="run-business"><span id="run-identity-label" data-i18n="businessId">Business ID</span>: <code id="run-detail-business"></code></p>
 <div class="surface run-detail-grid">
-<div><dl class="run-result"><div><dt data-i18n="decisionLabel">Decision</dt><dd id="run-detail-decision"></dd></div><div><dt data-i18n="resultLabel">Result</dt><dd id="run-detail-result"></dd></div><div><dt data-i18n="terminalAt">Ended</dt><dd id="run-detail-terminal"></dd></div></dl><details class="run-validity"><summary data-i18n="decisionValidity">Decision validity</summary><p data-i18n="decisionValidityHint">Validity ending does not change a completed Run's historical result.</p><time id="run-decision-expires"></time></details></div>
+<div id="run-outcome">
+<dl class="run-result">
+<div><dt data-i18n="runAuthority">Service decision</dt><dd id="run-detail-decision"></dd></div>
+<div><dt data-i18n="runObservation">Final result</dt><dd id="run-detail-result"></dd></div>
+<div><dt data-i18n="terminalAt">Ended</dt><dd id="run-detail-terminal"></dd></div>
+<div><dt data-i18n="runValidUntil">Decision expires</dt><dd><time id="run-decision-expires"></time><strong id="run-expiry-state" role="status"></strong></dd></div>
+</dl>
+<div class="run-guidance">
+<p id="run-final-note" hidden><strong data-i18n="runFinalReason">Final submission</strong> <span id="run-final-reason"></span></p>
+<p><strong data-i18n="runNext">Next step</strong> <span id="run-next"></span></p>
+</div>
+</div>
 <section aria-labelledby="run-evidence-title"><div class="run-assessment-heading"><h2 id="run-evidence-title" data-i18n="evaluationEvidence">Submitted evidence</h2><details id="run-submission-history" hidden><summary data-i18n="submissionHistory">Submission history</summary><label for="run-submission-select" data-i18n="submissionLabel">Submission</label><select id="run-submission-select"></select><div class="run-evidence-toolbar"><button id="newer-submissions" class="text-button" type="button" data-i18n="previousPage">Previous</button><button id="older-submissions" class="text-button" type="button" data-i18n="nextPage">Next</button></div></details></div>
 <p id="run-submission-state" role="status" aria-live="polite"></p><button id="retry-run-submission" class="secondary" type="button" data-i18n="retryEvidence" hidden>Retry evidence</button>
 <div id="run-submission-content" hidden><p id="run-history-note" class="field-hint" data-i18n="viewingIntermediateSubmission" hidden>Viewing an intermediate assessment; the final decision above is unchanged.</p><div class="run-evidence-toolbar"><span><span data-i18n="submissionLabel">Submission</span> <code id="run-detail-submission"></code></span><span id="run-submission-verdict" class="badge"></span></div><p id="run-submission-summary"></p><p class="field-hint"><span data-i18n="submittedAt">Submitted</span> <time id="run-submission-created"></time></p><div id="run-checks"></div></div>

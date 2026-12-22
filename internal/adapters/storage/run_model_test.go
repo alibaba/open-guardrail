@@ -48,6 +48,13 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	if len(run.References) != 2 {
 		t.Fatalf("created references=%+v", run.References)
 	}
+	overview, err := store.Runs().Overview(ctx, scope)
+	if err != nil || overview.More || len(overview.Items) != 1 || overview.Items[0].ID != run.ID || overview.Items[0].Status != "OPEN" || overview.Items[0].Decision != nil {
+		t.Fatalf("read-only overview: %+v %v", overview, err)
+	}
+	if other, err := store.Runs().Overview(ctx, runapp.Scope{WorkspaceID: "other", ProjectID: "p"}); err != nil || len(other.Items) != 0 {
+		t.Fatalf("other workspace: %+v %v", other, err)
+	}
 	loaded, err := store.Runs().GetPolicyRun(ctx, scope, run.ID)
 	if err != nil || loaded.CreatedAt != in.Now || loaded.DeadlineAt != run.DeadlineAt || len(loaded.References) != 2 || loaded.References[0] != in.References[0] {
 		t.Fatalf("loaded references=%+v err=%v", loaded.References, err)

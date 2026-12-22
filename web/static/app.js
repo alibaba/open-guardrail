@@ -33,7 +33,7 @@ async function refresh() {
 
 document.querySelector("#home").hidden = false;
 window.ConsoleUI?.init();
-window.SpecUI?.init();
+window.SpecUI?.init({deferLoad: true});
 window.RunUI?.init();
 window.AuditUI?.init();
 window.ConsoleUI?.route();

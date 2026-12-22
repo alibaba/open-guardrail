@@ -47,7 +47,7 @@ function page() {
       if (url.endsWith("/policy-revision") && state.revisionResponse) return state.revisionResponse();
       const data = url.includes('/submissions?') ? (state.history || {items: Object.values(state.submissions).sort((a,b) => b.submissionNo-a.submissionNo).map(({snapshot,...metadata})=>metadata)})
         : url.includes('/submissions/') ? state.submissions[url.split('/').at(-1)]
-        : url === "/runtime/v1alpha1/runs/" + run.id + "/policy-revision" ? state.revision
+        : url === "/console/runs/" + run.id + "/policy-revision" ? state.revision
         : url.includes("/runs/") ? run : state.page;
       return {ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(data))};
     },
@@ -144,7 +144,7 @@ test("a Run created from a draft displays its frozen YAML without a published ve
   p.state.revision = {id: p.run.policyRevisionId, status: "DRAFT", yaml: "original draft", digest: p.run.specDigest};
   p.ctx.window.RunUI.init();
   assert.equal(await p.ctx.window.RunUI.open(p.run.id), true);
-  assert.ok(p.calls.includes("/runtime/v1alpha1/runs/" + p.run.id + "/policy-revision"));
+  assert.ok(p.calls.includes("/console/runs/" + p.run.id + "/policy-revision"));
   assert.ok(!p.calls.some(url => url.includes("/policy-revisions/")));
   assert.equal(p.elements.get("run-detail-spec-yaml").textContent, "original draft");
   const [label, identity] = p.elements.get("run-detail-spec").children;
@@ -179,7 +179,7 @@ test("failed frozen Revision reads hide the decision and report until retry succ
     p.ctx.window.RunUI.init();
     p.state.revisionResponse = failure;
     assert.equal(await p.ctx.window.RunUI.open(p.run.id), false);
-    assert.equal(p.calls.at(-1), "/runtime/v1alpha1/runs/" + p.run.id + "/policy-revision");
+    assert.equal(p.calls.at(-1), "/console/runs/" + p.run.id + "/policy-revision");
     assertDetailFailed(p);
     p.state.revisionResponse = null;
     assert.equal(await p.elements.get("refresh-run").onclick(), true);
@@ -228,19 +228,59 @@ test("latest evidence is read through the administrator API and rendered as lite
   assert.equal(JSON.parse(p.elements.get('run-submission-json').textContent).id,p.submission.id);
 });
 
+test("expired ALLOW is historical and missing validity cannot grant authorization", async () => {
+  const p=page(); p.ctx.window.RunUI.init();
+  await p.ctx.window.RunUI.open(p.run.id);
+  assert.equal(p.elements.get("run-expiry-state").textContent,"runElapsed");
+  assert.equal(p.elements.get("run-next").textContent,"runRecheck");
+  delete p.run.decisionExpiresAt;
+  await p.ctx.window.RunUI.open(p.run.id);
+  assert.equal(p.elements.get("run-expiry-state").textContent,"runTimeMissing");
+  assert.equal(p.elements.get("run-next").textContent,"runAwait");
+});
+
+test("blocked checks precede uncertain and passing checks without reordering raw evidence", async () => {
+  const p=page(); p.ctx.window.RunUI.init();
+  Object.assign(p.run,{decision:"DENY", result:"BLOCKED", decisionExpiresAt:Math.floor(Date.now()/1000)+300});
+  p.state.revision.checkNames={cpu:"CPU saturation"};
+  p.submission.snapshot.checks.push({checkId:"logs",verdict:"UNKNOWN"},{checkId:"cpu",verdict:"BLOCKED",summary:"CPU high"});
+  await p.ctx.window.RunUI.open(p.run.id); await settle();
+  const cards=p.elements.get("run-checks").children;
+  assert.match(content(cards[0]),/CPU saturation/);
+  assert.match(content(cards[1]),/logs/);
+  assert.equal(p.elements.get("run-final-reason").textContent,"CPU high");
+  assert.equal(p.elements.get("run-next").textContent,"runRepair");
+  assert.equal(JSON.parse(p.elements.get("run-submission-json").textContent).snapshot.checks[0].checkId,"readiness");
+});
+
+test("drive letters do not label a source and the original reference remains available", async () => {
+  const p = page();
+  const reference = "C:\\logs\\sample.json";
+  p.submission.snapshot.checks[0].evidence[0].reference = reference;
+  p.ctx.window.RunUI.init();
+  await p.ctx.window.RunUI.open(p.run.id); await settle();
+  const checks = content(p.elements.get("run-checks"));
+  assert.ok(checks.includes(reference));
+  assert.ok(!checks.includes("runEvidenceSource"));
+});
+
 test("history selection stays local, preserves final decision, and refresh reselects latest", async () => {
   const p=page(),older=historyFixture(p);p.ctx.window.RunUI.init();
   await p.ctx.window.RunUI.open(p.run.id);await settle();
   assert.equal(p.elements.get('run-detail-submission').textContent,'#2');
   assert.equal(p.calls.some(url=>url.endsWith(older.id)),false);
+  assert.equal(p.elements.get("run-final-note").hidden,false);
   p.elements.get('run-submission-select').value=older.id;
   await p.elements.get('run-submission-select').handlers.change();
   assert.equal(p.elements.get('run-submission-summary').textContent,older.summary);
   assert.equal(p.elements.get('run-history-note').hidden,false);
+  assert.equal(p.elements.get("run-final-note").hidden,true);
+  assert.equal(p.elements.get("run-final-reason").textContent,"");
   assert.equal(p.elements.get('run-detail-decision').textContent,'ALLOW');
   await p.elements.get('refresh-run').onclick();await settle();
   assert.equal(p.elements.get('run-detail-submission').textContent,'#2');
   assert.equal(p.elements.get('run-history-note').hidden,true);
+  assert.equal(p.elements.get("run-final-note").hidden,false);
 });
 
 test("history follows bounded server cursors without eagerly fetching evidence", async () => {
@@ -260,6 +300,7 @@ test("late snapshot responses cannot replace a newer selection", async () => {
   p.state.evidenceResponse=url=>url.endsWith(older.id)?new Promise(done=>{resolve=done;}):Promise.resolve({ok:true,json:async()=>p.submission});
   p.elements.get('run-submission-select').value=older.id;
   const pending=p.elements.get('run-submission-select').handlers.change();await settle();
+  assert.equal(p.elements.get("run-final-note").hidden,true);
   p.elements.get('run-submission-select').value=p.submission.id;await p.elements.get('run-submission-select').handlers.change();
   resolve({ok:true,json:async()=>older});await pending;
   assert.equal(p.elements.get('run-submission-summary').textContent,p.submission.summary);
