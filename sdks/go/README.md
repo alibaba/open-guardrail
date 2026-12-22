@@ -42,10 +42,13 @@ switch {
 case result.IsNotEnabled():
     return proceedUnderBaseAuthorization()
 case result.NeedsEvidence():
-    if result.HasCredential() {
-        return collectAndSubmitEvidence(result)
+    payload, err := client.BuildAgentPayload(result)
+    if err != nil {
+        return err
     }
-    return resumePendingRun(result.Run.Id)
+    // Embed payload directly in your gateway's response envelope for the Agent.
+    // For replayed Runs without a credential, pass guardrail.WithSubmissionToken(token, expiresAt).
+    return handoffToAgent(payload)
 case result.IsDenied():
     return reportDenial(result)
 case result.IsAllowed():
