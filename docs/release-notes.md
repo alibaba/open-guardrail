@@ -4,14 +4,48 @@
 
 ## Unreleased
 
-- [Git commit packs](../packs/README.md#what-a-commit-decision-covers) now
-  check HEAD and the entire Git index on retry. Re-evaluate after changing
-  either. Where a commit rule applies, run `git commit` directly in the
-  intended repository without Git global options. Direct `hook add` rules
-  do not track the index.
+- Prepared [v0.1.0-beta.2](releases/v0.1.0-beta.2.md) release notes and bilingual
+  [upgrade guides](upgrade-beta.2.md) ahead of tagging. The
+  [native installer](native-install.md) and product website remain pinned to
+  `v0.1.0-beta.1` until `v0.1.0-beta.2` is published.
 
-- The [native installer](native-install.md) and product website now default to
-  the published `v0.1.0-beta.1` release.
+## v0.1.0-beta.2 (2026-12-23)
+
+See the [v0.1.0-beta.2 release notes](releases/v0.1.0-beta.2.md) and
+[upgrade guide](upgrade-beta.2.md).
+
+- **Enforcement modes (`AUDIT` / `ENFORCE`)**: Scenes, Resource Bindings and
+  Runs now support `AUDIT` (observation) and `ENFORCE` (hard-blocking) modes
+  via migrations `00019_enforcement.sql` and `00020_scene_enforcement.sql` for
+  SQLite and PostgreSQL. **Existing Scenes, Bindings and historical Runs
+  initialize to `AUDIT` mode**; switch production `CheckAction` gates to
+  `ENFORCE` after upgrading if hard blocking on `DENY` is required.
+  `NEED_EVIDENCE` blocks in both modes, and new Runs freeze their mode at
+  creation time.
+- **Web Console Overview & Run clarity**: Added a read-only Overview landing
+  page with scoped Run statistics, clearer expired `ALLOW` display,
+  severity-ordered check evidence, and stale submission context cleanup when
+  switching Runs.
+- **Direct administrator grants**: Exposed HTTP APIs and CLI commands to read
+  and replace direct administrator grants at platform, workspace, project and
+  Scene levels, added `canManage` / `inherited` fields, and supported
+  optimistic concurrency checks via `expectedMaintainers` (HTTP 409 on stale
+  writes).
+- **Binding-only Scenes & clearing default policy**: Scene initialization now
+  supports `--set-as-default=false` and clearing a Scene's default policy with
+  expected-ID validation. Unbound resources on a binding-only Scene return
+  `NOT_ENABLED` without creating a Run.
+- **[Git commit packs](../packs/README.md#what-a-commit-decision-covers)** now
+  check `HEAD` and the entire Git index on retry, distinguish Git global
+  options, read-only queries and commit commands, and include the built-in
+  `python-write-failure-gate` ScenarioPack.
+- **Docs, SDK & CLI Skill**: Updated the [Cline CLI guide](cline-cli.md) with
+  project-scope setup and two-step `--host-probe` verification, clarified
+  electronic CLA signing in [CONTRIBUTING.md](../CONTRIBUTING.md), updated
+  [dependency license scope](dependency-licenses.md), added case-sensitive
+  `exact` reference rules in packaging scripts, added `Client.BuildAgentPayload`
+  in `sdks/go` (`sdks/go/v0.2.0`), and synced `skills/open-guardrail` with the
+  latest CLI capabilities.
 
 ## v0.1.0-beta.1 (2026-12-19)
 
