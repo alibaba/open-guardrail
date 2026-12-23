@@ -71,6 +71,7 @@ guardrailctl run credential rotate <runId> \
 **Fail-Closed Decision Check**:
 - `run wait` exiting `0` only confirms `status == "FINISHED"` (an `EXPIRED` Run exits nonzero).
 - Fetch the exact Run ID saved for this attempt. Before execution verify all of: `status == "FINISHED"`, `result == "PASS"`, `decision == "ALLOW"`, matching `sceneKey`/`businessId`/`changeSetDigest`, and current time `< decisionExpiresAt`.
+- Inspect `enforcement` on the Run object when interpreting `DENY`: under `AUDIT` mode, `DENY` is an observational audit result rather than an enforced block.
 
 ## 3. Submit a Complete Evidence Snapshot
 
