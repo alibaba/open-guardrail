@@ -7,7 +7,7 @@ authorization and user-interface protocols are outside the SDK.
 ## Install and contract
 
 ```sh
-go get github.com/alibaba/open-guardrail/sdks/go@v0.1.0
+go get github.com/alibaba/open-guardrail/sdks/go@v0.2.0
 ```
 
 This independent Go 1.22 module has no third-party runtime dependencies.
