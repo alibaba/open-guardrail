@@ -4,10 +4,8 @@
 
 ## Unreleased
 
-- Prepared [v0.1.0-beta.2](releases/v0.1.0-beta.2.md) release notes and bilingual
-  [upgrade guides](upgrade-beta.2.md) ahead of tagging. The
-  [native installer](native-install.md) and product website remain pinned to
-  `v0.1.0-beta.1` until `v0.1.0-beta.2` is published.
+- The [native installer](native-install.md) and product website now default to
+  the published `v0.1.0-beta.2` release.
 
 ## v0.1.0-beta.2 (2026-12-23)
 
