@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -35,80 +37,140 @@ func compileDocumentSchema() *jsonschema.Schema {
 	return schema
 }
 
-// Schema errors are indexed rather than returned in the validator's traversal
-// order. Go interleaves them with semantic checks in the existing public order,
-// preserving error messages as well as the accepted documents and their identity.
-type structureErrors map[string]bool
-
-func validateStructure(value any) (structureErrors, error) {
-	problems := structureErrors{}
-	err := documentSchema.Validate(value)
-	if err == nil {
-		return problems, nil
+// JSON Schema owns structure. Go adds Unicode blank checks and uniqueness
+// of sibling IDs. Only diagnostics need ordering: schema traversal is unordered.
+func validateDocument(value any) error {
+	var first diagnostic
+	if err := documentSchema.Validate(value); err != nil {
+		var validation *jsonschema.ValidationError
+		if !errors.As(err, &validation) || !first.schemaError(validation) {
+			return invalid("Spec contains unknown fields or incorrect field types")
+		}
 	}
-	var validation *jsonschema.ValidationError
-	if !errors.As(err, &validation) || !problems.collect(validation) {
-		return nil, invalid("Spec contains unknown fields or incorrect field types")
-	}
-	return problems, nil
+	first.semantics(value, nil)
+	return first.err
 }
 
-func (problems structureErrors) collect(err *jsonschema.ValidationError) bool {
-	switch issue := err.ErrorKind.(type) {
+type diagnostic struct {
+	order []int
+	err   error
+}
+
+func (d *diagnostic) schemaError(e *jsonschema.ValidationError) bool {
+	switch issue := e.ErrorKind.(type) {
 	case *kind.Type, *kind.AdditionalProperties:
-		// Typed YAML decoding previously rejected these before any content rule.
+		// Shape errors take precedence over all content errors.
 		return false
 	case *kind.Required:
-		prefix := strings.Join(err.InstanceLocation, "/")
-		if prefix != "" {
-			prefix += "/"
-		}
 		for _, field := range issue.Missing {
-			problems[prefix+field] = true
+			d.consider(append(slices.Clone(e.InstanceLocation), field), true)
 		}
 	default:
-		if len(err.Causes) == 0 {
-			problems[strings.Join(err.InstanceLocation, "/")] = true
+		if len(e.Causes) == 0 {
+			_, empty := issue.(*kind.MinItems)
+			d.consider(e.InstanceLocation, empty)
 		}
 	}
-	for _, cause := range err.Causes {
-		if !problems.collect(cause) {
+	for _, cause := range e.Causes {
+		if !d.schemaError(cause) {
 			return false
 		}
 	}
 	return true
 }
 
-func (problems structureErrors) has(path string) bool {
-	for {
-		if problems[path] {
-			return true
+func (d *diagnostic) semantics(value any, path []string) {
+	switch v := value.(type) {
+	case map[string]any:
+		for field, child := range v {
+			d.semantics(child, append(path, field))
 		}
-		at := strings.LastIndexByte(path, '/')
-		if at < 0 {
-			return problems[""]
+	case []any:
+		ids := map[string]bool{}
+		for i, child := range v {
+			item := append(path, strconv.Itoa(i))
+			if obj, ok := child.(map[string]any); ok {
+				if id, ok := obj["id"].(string); ok {
+					if ids[id] {
+						d.consider(append(item, "id"), false)
+					}
+					ids[id] = true
+				}
+			}
+			d.semantics(child, item)
 		}
-		path = path[:at]
+	case string:
+		if strings.TrimSpace(v) == "" {
+			d.consider(path, false)
+		}
 	}
 }
 
-func (problems structureErrors) below(path string) bool {
-	if problems.has(path) {
-		return true
+// Required fields are declared in public error order. Array indices sort
+// numerically, with an array's own constraints before its elements.
+func (d *diagnostic) consider(path []string, missingOrEmpty bool) {
+	// An absent spec historically reports its first required field.
+	if len(path) == 1 && path[0] == "spec" {
+		path = []string{"spec", "description"}
 	}
-	for candidate := range problems {
-		if strings.HasPrefix(candidate, path+"/") {
-			return true
+	s := documentSchema
+	order := make([]int, 0, len(path))
+	for _, part := range path {
+		if s.Items2020 != nil {
+			index, _ := strconv.Atoi(part)
+			order = append(order, index)
+			s = s.Items2020
+		} else {
+			order = append(order, slices.Index(s.Required, part))
+			s = s.Properties[part]
+		}
+		if s.Ref != nil {
+			s = s.Ref
 		}
 	}
-	return false
+	if d.err == nil || slices.Compare(order, d.order) < 0 {
+		d.order = order
+		d.err = fieldError(path, s, missingOrEmpty)
+	}
 }
 
-func (problems structureErrors) validateText(value, field, path string, maxLength int) error {
-	// JSON Schema owns length limits. Unicode whitespace remains a Go semantic
-	// rule so strings.TrimSpace keeps exactly the existing definition of blank.
-	if problems.has(path) || strings.TrimSpace(value) == "" {
-		return invalid(fmt.Sprintf("%s must be non-blank and at most %d characters", field, maxLength))
+func fieldError(path []string, s *jsonschema.Schema, missingOrEmpty bool) error {
+	const identity = "Expected apiVersion guardrail.open/v1alpha1, kind GuardrailSpec and a valid metadata.name"
+	if len(path) == 0 || path[0] != "spec" {
+		return invalid(identity)
 	}
-	return nil
+	if s.MaxLength != nil {
+		label := strings.Join(path, ".")
+		if len(path) >= 6 {
+			label = "evidence." + path[5]
+		} else if len(path) >= 4 {
+			label = "check." + strings.Join(path[3:], ".")
+		}
+		return invalid(fmt.Sprintf("%s must be non-blank and at most %d characters", label, *s.MaxLength))
+	}
+	if s.MaxItems != nil && s.MinItems != nil {
+		if len(path) == 2 {
+			return invalid(fmt.Sprintf("spec.checks must contain %d–%d checks", *s.MinItems, *s.MaxItems))
+		}
+		i, _ := strconv.Atoi(path[2])
+		return invalid(fmt.Sprintf("Check %d needs %d–%d evidence requirements", i+1, *s.MinItems, *s.MaxItems))
+	}
+	if len(path) >= 4 {
+		i, _ := strconv.Atoi(path[2])
+		switch path[3] {
+		case "id":
+			return invalid(fmt.Sprintf("Check %d needs a unique valid id", i+1))
+		case "criteria":
+			return invalid(fmt.Sprintf("Check %d needs criteria", i+1))
+		case "evidenceRequirements":
+			if len(path) >= 6 && path[5] == "id" {
+				return invalid(fmt.Sprintf("Check %d needs unique valid evidence ids", i+1))
+			}
+			if missingOrEmpty {
+				return invalid("GuardrailSpec evidence requires appliesToVerdicts")
+			}
+			return invalid("Evidence appliesToVerdicts must contain unique PASS, BLOCKED or UNKNOWN values")
+		}
+	}
+	return invalid("Spec contains unknown fields or incorrect field types")
 }

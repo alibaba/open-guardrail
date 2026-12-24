@@ -270,6 +270,25 @@ func TestSpecSchemaArrayLimitsAndIDUniqueness(t *testing.T) {
 	}
 }
 
+func TestSpecErrorOrderAcrossChecks(t *testing.T) {
+	object := specObject(t)
+	parent, key := specField(object, "spec/checks")
+	checks := make([]any, 11)
+	for i := range checks {
+		fixture, field := specField(specObject(t), "spec/checks")
+		check := fixture[field].([]any)[0].(map[string]any)
+		check["id"] = fmt.Sprintf("check-%d", i)
+		checks[i] = check
+	}
+	parent[key] = checks
+	// Indices 2 and 10 have opposite lexical and numeric orders.
+	checks[2].(map[string]any)["id"] = "check-0"
+	checks[10].(map[string]any)["id"] = "INVALID"
+	requireSpecError(t, encodeSpecObject(t, object), "Check 3 needs a unique valid id")
+	checks[10].(map[string]any)["extra"] = "unexpected"
+	requireSpecError(t, encodeSpecObject(t, object), "Spec contains unknown fields or incorrect field types")
+}
+
 func TestSpecSchemaAndSemanticErrorOrder(t *testing.T) {
 	cases := []struct {
 		name, raw, want string
