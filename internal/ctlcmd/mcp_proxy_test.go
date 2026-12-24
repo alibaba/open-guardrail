@@ -37,6 +37,10 @@ func TestMCPStrictReadOnlySQL(t *testing.T) {
 		"EXPLAIN (FORMAT JSON) SELECT * FROM users", "SHOW CREATE TABLE users",
 		"SELECT COUNT(*) FROM users", "SELECT SUM(amount), AVG(amount), MIN(id), MAX(id) FROM orders",
 		"SELECT COALESCE(name, 'anon'), NULLIF(status, '') FROM users", "SELECT sum(id) OVER () FROM users",
+		"SELECT LOWER(name), substring(TRIM(name), 1, 3) FROM users",
+		"SELECT NOW(), DATE_TRUNC('day', created_at) FROM orders",
+		"SELECT ROUND(ABS(amount), 2), CAST(id AS CHAR) FROM orders",
+		"SELECT CONVERT(name USING utf8mb4) FROM users",
 	} {
 		t.Run(sql, func(t *testing.T) {
 			if !isStrictReadOnlySQL(sql) {
@@ -58,6 +62,9 @@ func TestMCPStrictReadOnlySQL(t *testing.T) {
 		"SHOW CREATE TABLE users; DELETE FROM users", "WITH x AS (CREATE TABLE y (id int)) SELECT 1",
 		"SELECT public.from()", "SELECT public.values()", "SELECT custom_window(id) OVER () FROM users",
 		"SELECT public.count(*) FROM users", "SELECT COUNT(pg_advisory_lock(1)) FROM users",
+		"SELECT public.lower(name) FROM users", "SELECT LOWER(mutating_udf())",
+		"SELECT CAST(nextval('seq') AS TEXT)", "SELECT NOW(); DELETE FROM users",
+		"SELECT LOWER(name) FROM users FOR UPDATE", "SELECT ABS(id) INTO backup FROM users",
 	} {
 		t.Run(sql, func(t *testing.T) {
 			if isStrictReadOnlySQL(sql) {
@@ -233,6 +240,7 @@ func TestMCPZeroHTTPPassThrough(t *testing.T) {
 		[]byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`),
 		mcpTestCall(1, "read_file", map[string]any{"path": "a"}),
 		mcpTestCall("sql", "execute_sql", map[string]any{"query": "SELECT * FROM users"}),
+		mcpTestCall("builtin", "execute_sql", map[string]any{"query": "SELECT LOWER(name), DATE_TRUNC('day', NOW()) FROM users"}),
 	} {
 		forward, reply, err := p.fromClient(context.Background(), frame)
 		if err != nil || reply != nil || !bytes.Equal(forward, frame) {

@@ -168,14 +168,22 @@ Unmatched ordinary tools use `defaultAction` (`pass_through` by default).
 Annotations are supplied by the downstream and learned only after `tools/list`;
 configure explicit rules or `defaultAction: deny` when discovery cannot be trusted.
 
-`notReadOnlySql` passes only a conservative subset of a single `SELECT`, `WITH`,
+`notReadOnlySql` is a coarse routing filter. It cannot validate SQL or tell
+whether a database has overridden a built-in function. Use read-only database
+permissions for reads. To require assessment for every call to a sensitive
+tool, give it an explicit rule without `when` before any conditional rule.
+
+The filter passes a conservative subset of a single `SELECT`, `WITH`,
 `EXPLAIN`, `SHOW`, `DESCRIBE`, `DESC` or `VALUES` statement. It rejects write and
 locking keywords anywhere outside quoted text, `SELECT INTO`, multiple statements,
 executable comments and unterminated quotes/comments. Ambiguous dialect features
 (backslash escapes, `#`, nested comments, nonportable `--` comments), `ANALYZE`
-and arbitrary function calls also require assessment (only unqualified standard
-read-only aggregates and null helpers `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`,
-`COALESCE` and `NULLIF` pass through).
+and unknown or schema-qualified function calls also require assessment.
+Recognized unqualified names include aggregates and null helpers such as
+`COUNT` and `COALESCE`, plus common string, date, math and conversion functions.
+For example, `SELECT LOWER(name), SUBSTRING(name, 1, 3), DATE_TRUNC('day', NOW()),
+ROUND(ABS(amount), 2), CAST(id AS TEXT) FROM orders` passes through.
+`SELECT LOWER(mutating_udf())` still requires assessment.
 Derived tables (`FROM (SELECT ...)`), join column lists (`USING (...)`),
 `EXPLAIN (FORMAT JSON) SELECT ...` and `SHOW CREATE TABLE ...` are recognized as
 read-only grammar. Recognizing parentheses after `OVER` does not make unknown

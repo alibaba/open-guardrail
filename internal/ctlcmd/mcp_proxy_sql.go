@@ -2,8 +2,8 @@ package ctlcmd
 
 import "strings"
 
-// isStrictReadOnlySQL recognizes a conservative lexical subset, not a SQL
-// dialect. Unknown syntax and function calls require a guardrail assessment.
+// isStrictReadOnlySQL is a coarse prefilter for notReadOnlySql. It checks
+// tokens, not SQL semantics or which implementation a function name resolves to.
 func isStrictReadOnlySQL(sql string) bool {
 	tokens, ok := mcpSQLTokens(sql)
 	if !ok || len(tokens) == 0 {
@@ -37,16 +37,18 @@ func isStrictReadOnlySQL(sql string) bool {
 				return false
 			}
 		}
-		// SELECT can invoke mutating UDFs, sequence operations or advisory locks.
-		// Allow only SQL grammar words and standard pure aggregate/null helpers
-		// before '(' in this minimal recognizer.
+		// Keep scanning arguments: even a familiar call can wrap a mutating UDF.
 		if i+1 < len(tokens) && tokens[i+1] == "(" && mcpSQLWord(token) {
 			if i > 0 && tokens[i-1] == "." {
 				return false // Qualified names are function calls, not grammar.
 			}
 			switch token {
 			case "AS", "IN", "EXISTS", "NOT", "AND", "OR", "WHERE", "ON", "SELECT", "VALUES", "BY", "HAVING", "WHEN", "THEN", "ELSE", "FROM", "JOIN", "USING", "OVER", "EXPLAIN",
-				"COUNT", "SUM", "AVG", "MIN", "MAX", "COALESCE", "NULLIF":
+				"COUNT", "SUM", "AVG", "MIN", "MAX", "COALESCE", "NULLIF",
+				"LOWER", "UPPER", "TRIM", "LTRIM", "RTRIM", "LENGTH", "CHAR_LENGTH", "CONCAT", "CONCAT_WS", "SUBSTR", "SUBSTRING",
+				"NOW", "CURRENT_DATE", "CURRENT_TIMESTAMP", "DATE", "DATE_TRUNC", "DATE_FORMAT", "EXTRACT",
+				"ABS", "ROUND", "CEIL", "CEILING", "FLOOR", "SQRT", "POWER",
+				"CAST", "CONVERT":
 			default:
 				return false
 			}
@@ -84,21 +86,12 @@ func mcpSQLTokens(sql string) ([]string, bool) {
 				return nil, false // MySQL executable comments are SQL, not comments.
 			}
 			i += 2
-			depth := 1
-			for i < len(sql) && depth > 0 {
-				if i+1 < len(sql) && sql[i:i+2] == "/*" {
-					// Nested comments have incompatible meanings across dialects.
-					return nil, false
-				} else if i+1 < len(sql) && sql[i:i+2] == "*/" {
-					depth--
-					i += 2
-				} else {
-					i++
-				}
-			}
-			if depth != 0 {
+			end := strings.Index(sql[i:], "*/")
+			if end < 0 || strings.Contains(sql[i:i+end+1], "/*") {
+				// Nested comments have incompatible meanings across dialects.
 				return nil, false
 			}
+			i += end + 2
 		case c == '\'' || c == '"' || c == '`':
 			quote := c
 			i++
