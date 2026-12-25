@@ -2,7 +2,6 @@
 package spec
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -118,94 +117,17 @@ func Validate(raw string) (string, string, error) {
 	if root.Decode(&value) != nil {
 		return "", "", invalid("Spec contains unknown fields or incorrect field types")
 	}
-	structure, err := validateStructure(value)
-	if err != nil {
+	if err := validateDocument(value); err != nil {
 		return "", "", err
 	}
-	var doc Document
-	if root.Decode(&doc) != nil {
-		return "", "", invalid("Spec contains unknown fields or incorrect field types")
+	// The schema guarantees the object shape. Keep the validated tree intact
+	// except for the default, so adding a field cannot silently drop it from identity.
+	spec := value.(map[string]any)["spec"].(map[string]any)
+	if _, ok := spec["validForSeconds"]; !ok {
+		spec["validForSeconds"] = DefaultValidForSeconds
 	}
-	if structure.has("apiVersion") || structure.has("kind") || structure.has("metadata/name") {
-		return "", "", invalid("Expected apiVersion guardrail.open/v1alpha1, kind GuardrailSpec and a valid metadata.name")
-	}
-	if err := structure.validateText(doc.Spec.Description, "spec.description", "spec/description", 1024); err != nil {
-		return "", "", err
-	}
-	if err := structure.validateText(doc.Spec.Instructions, "spec.instructions", "spec/instructions", 8000); err != nil {
-		return "", "", err
-	}
-	if doc.Spec.ValidForSeconds == nil {
-		defaultValidity := DefaultValidForSeconds
-		doc.Spec.ValidForSeconds = &defaultValidity
-	}
-	if err := validateValidity(*doc.Spec.ValidForSeconds); err != nil {
-		return "", "", err
-	}
-	if structure.has("spec/checks") {
-		return "", "", invalid("spec.checks must contain 1–20 checks")
-	}
-	ids := map[string]bool{}
-	for i, check := range doc.Spec.Checks {
-		checkPath := fmt.Sprintf("spec/checks/%d", i)
-		if structure.has(checkPath+"/id") || ids[check.ID] {
-			return "", "", invalid(fmt.Sprintf("Check %d needs a unique valid id", i+1))
-		}
-		ids[check.ID] = true
-		if err := structure.validateText(check.DisplayName, "check.displayName", checkPath+"/displayName", 128); err != nil {
-			return "", "", err
-		}
-		if err := structure.validateText(check.Description, "check.description", checkPath+"/description", 1024); err != nil {
-			return "", "", err
-		}
-		if err := structure.validateText(check.Instructions, "check.instructions", checkPath+"/instructions", 8000); err != nil {
-			return "", "", err
-		}
-		if structure.has(checkPath + "/criteria") {
-			return "", "", invalid(fmt.Sprintf("Check %d needs criteria", i+1))
-		}
-		for _, criterion := range []struct{ field, value string }{
-			{"pass", check.Criteria.Pass},
-			{"block", check.Criteria.Block},
-			{"unknown", check.Criteria.Unknown},
-		} {
-			if err := structure.validateText(criterion.value, "check.criteria."+criterion.field, checkPath+"/criteria/"+criterion.field, 2048); err != nil {
-				return "", "", err
-			}
-		}
-		if structure.has(checkPath + "/evidenceRequirements") {
-			return "", "", invalid(fmt.Sprintf("Check %d needs 1–20 evidence requirements", i+1))
-		}
-		evidenceIDs := map[string]bool{}
-		for j, req := range check.EvidenceRequirements {
-			requirementPath := fmt.Sprintf("%s/evidenceRequirements/%d", checkPath, j)
-			if structure.has(requirementPath+"/id") || evidenceIDs[req.ID] {
-				return "", "", invalid(fmt.Sprintf("Check %d needs unique valid evidence ids", i+1))
-			}
-			evidenceIDs[req.ID] = true
-			if err := structure.validateText(req.Description, "evidence.description", requirementPath+"/description", 1024); err != nil {
-				return "", "", err
-			}
-			if structure.has(requirementPath+"/appliesToVerdicts") && len(req.AppliesToVerdicts) == 0 {
-				return "", "", invalid("GuardrailSpec evidence requires appliesToVerdicts")
-			}
-			if structure.below(requirementPath + "/appliesToVerdicts") {
-				return "", "", invalid("Evidence appliesToVerdicts must contain unique PASS, BLOCKED or UNKNOWN values")
-			}
-		}
-	}
-	// Every structural violation must be accounted for above before producing
-	// an identity, including any constraints added to the schema in the future.
-	if len(structure) != 0 {
-		return "", "", invalid("Spec contains unknown fields or incorrect field types")
-	}
-	data, _ := json.Marshal(doc)
-	var tree any
-	jsonDecoder := json.NewDecoder(bytes.NewReader(data))
-	jsonDecoder.UseNumber()
-	_ = jsonDecoder.Decode(&tree)
 	var out strings.Builder
-	canonicalValue(&out, tree)
+	canonicalValue(&out, value)
 	canonical := out.String()
 	sum := sha256.Sum256([]byte(canonical))
 	return canonical, hex.EncodeToString(sum[:]), nil
@@ -254,12 +176,6 @@ func validateNode(n *yaml.Node, depth int, count *int, path []string) error {
 		if n.Tag != "!!seq" {
 			return invalid("Custom YAML tags are not supported")
 		}
-		for _, child := range n.Content {
-			if err := validateNode(child, depth+1, count, path); err != nil {
-				return err
-			}
-		}
-		return nil
 	case yaml.ScalarNode:
 		if validityIntegerPath(path) {
 			if n.Tag != "!!int" || !durationPattern.MatchString(n.Value) {
@@ -343,8 +259,9 @@ func canonicalValue(out *strings.Builder, value any) {
 			}
 		}
 		out.WriteByte('"')
-	case json.Number:
-		out.WriteString(v.String())
+	case int, int64:
+		// yaml.v3 uses int when it fits and int64 otherwise.
+		fmt.Fprint(out, v)
 	}
 }
 
