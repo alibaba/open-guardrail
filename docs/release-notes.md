@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- Added read-only effective policy resolution at
+  `POST /runtime/v1alpha1/policies:resolve` (and
+  `/runtime/v1alpha1/workspaces/{workspaceId}/policies:resolve`), exposed in
+  the Go SDK as `ResolvePolicy`, `ResolvePolicyRequest`, and
+  `PolicyResolveResponse`. During read-only policy resolution,
+  `resource.ChangeSetRequest` sets `readOnly: true` (omitted on Run creation
+  and `actions:check`).
+
 - The [native installer](native-install.md) and product website now default to
   the published `v0.1.0-beta.2` release.
 

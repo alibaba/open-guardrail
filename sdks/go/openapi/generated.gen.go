@@ -596,6 +596,21 @@ func (e CheckActionParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for ResolvePolicyParamsXGuardrailCSRF.
+const (
+	ResolvePolicyParamsXGuardrailCSRFN1 ResolvePolicyParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the ResolvePolicyParamsXGuardrailCSRF enum.
+func (e ResolvePolicyParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case ResolvePolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreatePolicyRunParamsXGuardrailCSRF.
 const (
 	CreatePolicyRunParamsXGuardrailCSRFN1 CreatePolicyRunParamsXGuardrailCSRF = "1"
@@ -813,6 +828,19 @@ type PolicyDraftRequest struct {
 // PolicyList defines model for PolicyList.
 type PolicyList = []Policy
 
+// PolicyResolveResponse defines model for PolicyResolveResponse.
+type PolicyResolveResponse struct {
+	Enabled bool `json:"enabled"`
+
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement      *Enforcement `json:"enforcement,omitempty"`
+	PolicyId         *string      `json:"policyId,omitempty"`
+	PolicyRevisionId *string      `json:"policyRevisionId,omitempty"`
+
+	// Selection Frozen selection details. Draft Runs retain the revision status at creation.
+	Selection *RunSelection `json:"selection,omitempty"`
+}
+
 // PolicyRevision defines model for PolicyRevision.
 type PolicyRevision struct {
 	// Digest Present only for PUBLISHED Revisions.
@@ -961,6 +989,13 @@ type ReplaceAdminsRequest struct {
 	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
 	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
 	Maintainers         []string  `json:"maintainers"`
+}
+
+// ResolvePolicyRequest defines model for ResolvePolicyRequest.
+type ResolvePolicyRequest struct {
+	ChangeSet *json.RawMessage     `json:"changeSet,omitempty"`
+	Resources *[]ResourceReference `json:"resources,omitempty"`
+	SceneKey  SceneKey             `json:"sceneKey"`
 }
 
 // ResourceReference defines model for ResourceReference.
@@ -1511,6 +1546,15 @@ type CheckActionParams struct {
 // CheckActionParamsXGuardrailCSRF defines parameters for CheckAction.
 type CheckActionParamsXGuardrailCSRF string
 
+// ResolvePolicyParams defines parameters for ResolvePolicy.
+type ResolvePolicyParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF ResolvePolicyParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// ResolvePolicyParamsXGuardrailCSRF defines parameters for ResolvePolicy.
+type ResolvePolicyParamsXGuardrailCSRF string
+
 // ListPolicyRunsParams defines parameters for ListPolicyRuns.
 type ListPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
@@ -1605,6 +1649,9 @@ type InitializeSceneJSONRequestBody = InitializeSceneRequest
 
 // CheckActionJSONRequestBody defines body for CheckAction for application/json ContentType.
 type CheckActionJSONRequestBody = CheckActionRequest
+
+// ResolvePolicyJSONRequestBody defines body for ResolvePolicy for application/json ContentType.
+type ResolvePolicyJSONRequestBody = ResolvePolicyRequest
 
 // CreatePolicyRunJSONRequestBody defines body for CreatePolicyRun for application/json ContentType.
 type CreatePolicyRunJSONRequestBody = CreatePolicyRunRequest

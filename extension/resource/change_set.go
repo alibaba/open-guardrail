@@ -16,4 +16,5 @@ type ChangeSetRequest struct {
 	BusinessID string          `json:"businessId,omitempty"`
 	Resources  []Reference     `json:"resources,omitempty"`
 	ChangeSet  json.RawMessage `json:"changeSet"`
+	ReadOnly   bool            `json:"readOnly,omitempty"`
 }

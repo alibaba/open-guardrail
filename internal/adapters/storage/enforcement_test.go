@@ -199,3 +199,194 @@ func TestBindingAndRunEnforcementLifecycle(t *testing.T) {
 		})
 	}
 }
+
+func TestResolvePolicySelectionReadOnly(t *testing.T) {
+	for _, backend := range registeredDrivers() {
+		t.Run(backend.name, func(t *testing.T) {
+			store := identityStore(t, backend.name)
+			ctx := context.Background()
+			for _, query := range []string{
+				"INSERT INTO workspace(workspace_id,name) VALUES('w','w')",
+				"INSERT INTO project(project_id,workspace_id,name) VALUES('p',(SELECT id FROM workspace WHERE workspace_id='w'),'p')",
+			} {
+				if _, err := store.db.ExecContext(ctx, query); err != nil {
+					t.Fatal(err)
+				}
+			}
+			specScope := spec.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "admin", Unrestricted: true}
+			runScope := runapp.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "operator"}
+			specs := spec.New(store.Specs())
+			runs := runapp.New(store.Runs()).WithScenePlugins(func(context.Context, runapp.Scope, string) (runapp.ScenePlugins, error) {
+				return runapp.ScenePlugins{}, nil
+			})
+
+			init, _, err := specs.InitializeSceneWithOptions(ctx, specScope, "recovery", "Recovery", "Standard", sampleSpec, "init", spec.InitializationOptions{SetAsDefault: false})
+			if err != nil {
+				t.Fatal(err)
+			}
+			repoPolicy, _, err := specs.CreatePolicy(ctx, specScope, "recovery", "RepoPolicy", "repo-pol")
+			if err != nil {
+				t.Fatal(err)
+			}
+			repoRev, _, err := specs.PublishPolicyRevision(ctx, specScope, repoPolicy.ID, sampleSpec, "repo-rev-1", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			appAudit := resource.Reference{Kind: "application", ID: "101"}
+			appEnforce := resource.Reference{Kind: "application", ID: "102"}
+			appUnbound := resource.Reference{Kind: "application", ID: "103"}
+			repoRef := resource.Reference{Kind: "repository", ID: "79454"}
+
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: appAudit, PolicyID: init.Policy.ID, Enforcement: spec.EnforcementAudit}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: appEnforce, PolicyID: init.Policy.ID, Enforcement: spec.EnforcementEnforce}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: repoRef, PolicyID: repoPolicy.ID, PolicyRevisionID: &repoRev.ID, Enforcement: spec.EnforcementEnforce}); err != nil {
+				t.Fatal(err)
+			}
+
+			// 1. Unbound resource without Scene default -> enabled=false.
+			res, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appUnbound},
+			})
+			if err != nil || res.Enabled || res.Enforcement != "" || res.PolicyID != "" || res.Selection != nil {
+				t.Fatalf("unbound without default: %+v %v", res, err)
+			}
+
+			// 2. Application binding returns live enforcement and active revision.
+			res, err = runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appAudit},
+			})
+			if err != nil || !res.Enabled || res.Enforcement != spec.EnforcementAudit || res.PolicyID != init.Policy.ID || res.PolicyRevisionID != init.Revision.ID || res.Selection == nil || res.Selection.Source != "binding" || res.Selection.RevisionMode != "active" {
+				t.Fatalf("app audit binding: %+v %v", res, err)
+			}
+
+			// 3. Switching enforcement takes effect immediately on read-only resolve.
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: appAudit, PolicyID: init.Policy.ID, Enforcement: spec.EnforcementEnforce}); err != nil {
+				t.Fatal(err)
+			}
+			res, err = runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appAudit},
+			})
+			if err != nil || !res.Enabled || res.Enforcement != spec.EnforcementEnforce {
+				t.Fatalf("live enforcement switch: %+v %v", res, err)
+			}
+
+			// 4. Repository group takes precedence over application group and preserves pinned revision.
+			res, err = store.Runs().ResolvePolicySelection(ctx, runScope, runapp.PolicySelectionResolveInput{
+				SceneKey: "recovery",
+				ResourceGroups: [][]resource.Reference{
+					{repoRef},
+					{appAudit},
+				},
+			})
+			if err != nil || !res.Enabled || res.PolicyID != repoPolicy.ID || res.PolicyRevisionID != repoRev.ID || res.Enforcement != spec.EnforcementEnforce || res.Selection == nil || res.Selection.RevisionMode != "pinned" || len(res.Selection.Resources) != 1 || res.Selection.Resources[0] != repoRef {
+				t.Fatalf("repo precedence: %+v %v", res, err)
+			}
+
+			// 5. Fallback to Scene default policy when set.
+			if _, err := specs.SetDefaultPolicy(ctx, specScope, "recovery", &init.Policy.ID, nil, spec.EnforcementAudit); err != nil {
+				t.Fatal(err)
+			}
+			res, err = runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appUnbound},
+			})
+			if err != nil || !res.Enabled || res.Enforcement != spec.EnforcementAudit || res.PolicyID != init.Policy.ID || res.PolicyRevisionID != init.Revision.ID || res.Selection != nil {
+				t.Fatalf("scene default fallback: %+v %v", res, err)
+			}
+
+			// 6. Conflicting bindings in one group fail closed with ErrBindingConflict.
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: appAudit, PolicyID: init.Policy.ID, Enforcement: spec.EnforcementAudit}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appAudit, appEnforce},
+			}); !errors.Is(err, runapp.ErrBindingConflict) {
+				t.Fatalf("conflicting enforcement must fail closed: got %v", err)
+			}
+
+			// 7. Missing Scene returns ErrSceneNotFound.
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "missing-scene", Resources: []resource.Reference{appAudit},
+			}); !errors.Is(err, runapp.ErrSceneNotFound) {
+				t.Fatalf("missing scene: got %v", err)
+			}
+
+			// 8. Bound policy (active / pinned draft) and archived Scene default fail closed with ErrSpecNotPublished.
+			unpublishedPolicy, _, err := specs.CreatePolicy(ctx, specScope, "recovery", "UnpublishedPolicy", "unpub-pol")
+			if err != nil {
+				t.Fatal(err)
+			}
+			appUnpublished := resource.Reference{Kind: "application", ID: "104"}
+			if _, err := specs.PutBinding(ctx, specScope, "recovery", spec.Binding{Resource: appUnpublished, PolicyID: unpublishedPolicy.ID, Enforcement: spec.EnforcementAudit}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appUnpublished},
+			}); !errors.Is(err, runapp.ErrSpecNotPublished) {
+				t.Fatalf("unpublished bound policy must fail closed: got %v", err)
+			}
+
+			draftRev, err := specs.SavePolicyDraft(ctx, specScope, unpublishedPolicy.ID, sampleSpec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			appPinnedDraft := resource.Reference{Kind: "application", ID: "105"}
+			if _, err := specs.PutBindingWithOptions(ctx, specScope, "recovery", spec.Binding{
+				Resource: appPinnedDraft, PolicyID: unpublishedPolicy.ID, PolicyRevisionID: &draftRev.ID, Enforcement: spec.EnforcementAudit,
+			}, spec.BindingWriteOptions{AllowDraft: true}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appPinnedDraft},
+			}); !errors.Is(err, runapp.ErrSpecNotPublished) {
+				t.Fatalf("pinned draft binding must fail closed: got %v", err)
+			}
+
+			if _, err := store.db.ExecContext(ctx, "UPDATE policy SET lifecycle_state='ARCHIVED' WHERE policy_id=$1", init.Policy.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appUnbound},
+			}); !errors.Is(err, runapp.ErrSpecNotPublished) {
+				t.Fatalf("archived scene default policy must fail closed: got %v", err)
+			}
+			if _, err := store.db.ExecContext(ctx, "UPDATE policy SET lifecycle_state='ACTIVE' WHERE policy_id=$1", init.Policy.ID); err != nil {
+				t.Fatal(err)
+			}
+
+			// 9. Verify ResolvePolicy / ResolvePolicySelection writes zero Runs and zero audit events.
+			var auditCheckBefore int
+			if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event").Scan(&auditCheckBefore); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runs.ResolvePolicy(ctx, runScope, runapp.ResolvePolicyInput{
+				SceneKey: "recovery", Resources: []resource.Reference{appAudit},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.Runs().ResolvePolicySelection(ctx, runScope, runapp.PolicySelectionResolveInput{
+				SceneKey:       "recovery",
+				ResourceGroups: [][]resource.Reference{{repoRef}, {appAudit}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var runCount, auditAfter int
+			if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM guardrail_run").Scan(&runCount); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event").Scan(&auditAfter); err != nil {
+				t.Fatal(err)
+			}
+			if runCount != 0 {
+				t.Fatalf("resolve created %d runs, want 0", runCount)
+			}
+			if auditAfter != auditCheckBefore {
+				t.Fatalf("resolve wrote %d audit events, want 0", auditAfter-auditCheckBefore)
+			}
+		})
+	}
+}

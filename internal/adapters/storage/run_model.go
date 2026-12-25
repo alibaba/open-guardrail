@@ -183,6 +183,87 @@ func (s *Runs) ReplayPolicyRun(ctx context.Context, scope runapp.Scope, key, req
 	return s.RefreshPolicyRun(ctx, scope, id, now)
 }
 
+// ResolvePolicySelection evaluates resource bindings and the Scene fallback
+// policy without acquiring Scene write locks, opening a transaction, or writing
+// any Run state.
+func (s *Runs) ResolvePolicySelection(ctx context.Context, scope runapp.Scope, input runapp.PolicySelectionResolveInput) (runapp.ResolvePolicyResult, error) {
+	if len(input.ResourceGroups) > 0 && !(pluginresource.Resolution{Groups: input.ResourceGroups}).Valid() {
+		return runapp.ResolvePolicyResult{}, runapp.ErrInvalid
+	}
+	var defaultID sql.NullInt64
+	var defaultEnforcement string
+	err := s.db.QueryRowContext(ctx, `SELECT default_policy_id,default_enforcement
+   FROM scene
+   WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL`,
+		scope.WorkspaceID, scope.ProjectID, input.SceneKey).Scan(&defaultID, &defaultEnforcement)
+	if errors.Is(err, sql.ErrNoRows) {
+		return runapp.ResolvePolicyResult{}, runapp.ErrNotFound
+	}
+	if err != nil {
+		return runapp.ResolvePolicyResult{}, runError(err)
+	}
+	var selected bindingSelection
+	for _, refs := range input.ResourceGroups {
+		selected, err = selectBinding(ctx, s.db, scope, input.SceneKey, refs)
+		if err != nil {
+			return runapp.ResolvePolicyResult{}, err
+		}
+		if selected.PolicyID != "" {
+			break
+		}
+	}
+	var policyID, revisionID, effectiveEnforcement string
+	var selection *runapp.Selection
+	if selected.PolicyID != "" {
+		effectiveEnforcement = selected.Enforcement
+		mode := "active"
+		if selected.RevisionID != "" {
+			mode = "pinned"
+		}
+		selection = &runapp.Selection{Source: "binding", Resources: selected.Resources, RevisionMode: mode}
+		if selected.RevisionID == "" {
+			err = s.db.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id
+   FROM policy p JOIN scene sc ON sc.workspace_id=p.workspace_id AND sc.project_id=p.project_id AND sc.scene_key=p.scene_key
+   JOIN policy_revision r ON r.id=p.active_revision_id
+   WHERE p.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND p.project_id=(SELECT id FROM project WHERE project_id=$2) AND p.scene_key=$3 AND sc.deleted_at IS NULL AND p.policy_id=$4 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`,
+				scope.WorkspaceID, scope.ProjectID, input.SceneKey, selected.PolicyID).Scan(&policyID, &revisionID)
+		} else {
+			err = s.db.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id
+   FROM policy p JOIN scene sc ON sc.workspace_id=p.workspace_id AND sc.project_id=p.project_id AND sc.scene_key=p.scene_key
+   JOIN policy_revision r ON r.policy_id=p.id
+   WHERE p.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND p.project_id=(SELECT id FROM project WHERE project_id=$2) AND p.scene_key=$3 AND sc.deleted_at IS NULL AND p.policy_id=$4 AND r.policy_revision_id=$5 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`,
+				scope.WorkspaceID, scope.ProjectID, input.SceneKey, selected.PolicyID, selected.RevisionID).Scan(&policyID, &revisionID)
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return runapp.ResolvePolicyResult{}, runapp.ErrSpecNotPublished
+		}
+		if err != nil {
+			return runapp.ResolvePolicyResult{}, runError(err)
+		}
+	} else {
+		if !defaultID.Valid {
+			return runapp.ResolvePolicyResult{}, runapp.ErrActionNotEnabled
+		}
+		effectiveEnforcement = defaultEnforcement
+		err = s.db.QueryRowContext(ctx, `SELECT p.policy_id,r.policy_revision_id
+   FROM policy p JOIN policy_revision r ON r.id=p.active_revision_id
+   WHERE p.id=$1 AND p.lifecycle_state='ACTIVE' AND r.status='PUBLISHED'`, defaultID.Int64).Scan(&policyID, &revisionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return runapp.ResolvePolicyResult{}, runapp.ErrSpecNotPublished
+		}
+		if err != nil {
+			return runapp.ResolvePolicyResult{}, runError(err)
+		}
+	}
+	return runapp.ResolvePolicyResult{
+		Enabled:          true,
+		Enforcement:      effectiveEnforcement,
+		PolicyID:         policyID,
+		PolicyRevisionID: revisionID,
+		Selection:        selection,
+	}, nil
+}
+
 // CreatePolicyRun freezes the selected revision and Scene TTL in one transaction.
 func (s *Runs) CreatePolicyRun(ctx context.Context, scope runapp.Scope, input runapp.PolicyRunCreateInput) (runapp.PolicyRun, bool, string, error) {
 	if !resource.ValidReferences(input.Resources) || !resource.ValidRunReferences(input.References) || (len(input.ResourceGroups) > 0 && (len(input.Resources) > 0 || !(pluginresource.Resolution{Groups: input.ResourceGroups}).Valid())) {

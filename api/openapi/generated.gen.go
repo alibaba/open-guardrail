@@ -611,6 +611,21 @@ func (e CheckActionParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for ResolvePolicyParamsXGuardrailCSRF.
+const (
+	ResolvePolicyParamsXGuardrailCSRFN1 ResolvePolicyParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the ResolvePolicyParamsXGuardrailCSRF enum.
+func (e ResolvePolicyParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case ResolvePolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreatePolicyRunParamsXGuardrailCSRF.
 const (
 	CreatePolicyRunParamsXGuardrailCSRFN1 CreatePolicyRunParamsXGuardrailCSRF = "1"
@@ -828,6 +843,19 @@ type PolicyDraftRequest struct {
 // PolicyList defines model for PolicyList.
 type PolicyList = []Policy
 
+// PolicyResolveResponse defines model for PolicyResolveResponse.
+type PolicyResolveResponse struct {
+	Enabled bool `json:"enabled"`
+
+	// Enforcement Advisory enforcement mode for callers (PEPs). AUDIT never alters PolicyRun.result or PolicyRun.decision; a risky Run still finishes with DENY and is audited honestly.
+	Enforcement      *Enforcement `json:"enforcement,omitempty"`
+	PolicyId         *string      `json:"policyId,omitempty"`
+	PolicyRevisionId *string      `json:"policyRevisionId,omitempty"`
+
+	// Selection Frozen selection details. Draft Runs retain the revision status at creation.
+	Selection *RunSelection `json:"selection,omitempty"`
+}
+
 // PolicyRevision defines model for PolicyRevision.
 type PolicyRevision struct {
 	// Digest Present only for PUBLISHED Revisions.
@@ -976,6 +1004,13 @@ type ReplaceAdminsRequest struct {
 	// ExpectedMaintainers Exact direct list from GET. Reject stale edits with 409.
 	ExpectedMaintainers *[]string `json:"expectedMaintainers,omitempty"`
 	Maintainers         []string  `json:"maintainers"`
+}
+
+// ResolvePolicyRequest defines model for ResolvePolicyRequest.
+type ResolvePolicyRequest struct {
+	ChangeSet *json.RawMessage     `json:"changeSet,omitempty"`
+	Resources *[]ResourceReference `json:"resources,omitempty"`
+	SceneKey  SceneKey             `json:"sceneKey"`
 }
 
 // ResourceReference defines model for ResourceReference.
@@ -1523,6 +1558,15 @@ type CheckActionParams struct {
 // CheckActionParamsXGuardrailCSRF defines parameters for CheckAction.
 type CheckActionParamsXGuardrailCSRF string
 
+// ResolvePolicyParams defines parameters for ResolvePolicy.
+type ResolvePolicyParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF ResolvePolicyParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// ResolvePolicyParamsXGuardrailCSRF defines parameters for ResolvePolicy.
+type ResolvePolicyParamsXGuardrailCSRF string
+
 // ListPolicyRunsParams defines parameters for ListPolicyRuns.
 type ListPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
@@ -1617,6 +1661,9 @@ type InitializeSceneJSONRequestBody = InitializeSceneRequest
 
 // CheckActionJSONRequestBody defines body for CheckAction for application/json ContentType.
 type CheckActionJSONRequestBody = CheckActionRequest
+
+// ResolvePolicyJSONRequestBody defines body for ResolvePolicy for application/json ContentType.
+type ResolvePolicyJSONRequestBody = ResolvePolicyRequest
 
 // CreatePolicyRunJSONRequestBody defines body for CreatePolicyRun for application/json ContentType.
 type CreatePolicyRunJSONRequestBody = CreatePolicyRunRequest
@@ -1967,6 +2014,18 @@ type ClientInterface interface {
 	//
 	// Check an action using the authenticated caller identity and current enriched ChangeSet. A matching Policy binding enables its resource; otherwise the Scene default Policy enables unbound resources. With neither a binding nor a default Policy, return NOT_ENABLED without creating a Run. Reuse an unexpired matching Run or create a new assessment generation. The selected Policy and explicit Revision pin are part of the assessment key. Changing either selects a separate assessment. An unpinned active Revision update preserves the frozen Revision of an unexpired Run. This is a fresh observation on every call, not an Idempotency-Key replay. NOT_ENABLED does not grant business authorization. NEED_EVIDENCE returns the frozen Revision, ChangeSet and scoped submission URL. A submission credential is returned only when this call creates the Run; reuse requires the securely saved credential or explicit recovery. No Override semantics are implemented.
 	CheckAction(ctx context.Context, params *CheckActionParams, body CheckActionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolvePolicyWithBody performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+	ResolvePolicyWithBody(ctx context.Context, params *ResolvePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResolvePolicy performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+	ResolvePolicy(ctx context.Context, params *ResolvePolicyParams, body ResolvePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPolicyRuns performs a GET /runtime/v1alpha1/runs (the `ListPolicyRuns` operationId) request.
 	//
@@ -2843,6 +2902,38 @@ func (c *Client) CheckActionWithBody(ctx context.Context, params *CheckActionPar
 // Check an action using the authenticated caller identity and current enriched ChangeSet. A matching Policy binding enables its resource; otherwise the Scene default Policy enables unbound resources. With neither a binding nor a default Policy, return NOT_ENABLED without creating a Run. Reuse an unexpired matching Run or create a new assessment generation. The selected Policy and explicit Revision pin are part of the assessment key. Changing either selects a separate assessment. An unpinned active Revision update preserves the frozen Revision of an unexpired Run. This is a fresh observation on every call, not an Idempotency-Key replay. NOT_ENABLED does not grant business authorization. NEED_EVIDENCE returns the frozen Revision, ChangeSet and scoped submission URL. A submission credential is returned only when this call creates the Run; reuse requires the securely saved credential or explicit recovery. No Override semantics are implemented.
 func (c *Client) CheckAction(ctx context.Context, params *CheckActionParams, body CheckActionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCheckActionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolvePolicyWithBody performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+func (c *Client) ResolvePolicyWithBody(ctx context.Context, params *ResolvePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolvePolicyRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResolvePolicy performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+func (c *Client) ResolvePolicy(ctx context.Context, params *ResolvePolicyParams, body ResolvePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResolvePolicyRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5231,6 +5322,59 @@ func NewCheckActionRequestWithBody(server string, params *CheckActionParams, con
 	return req, nil
 }
 
+// NewResolvePolicyRequest calls the generic ResolvePolicy builder with application/json body
+func NewResolvePolicyRequest(server string, params *ResolvePolicyParams, body ResolvePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewResolvePolicyRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewResolvePolicyRequestWithBody constructs an http.Request for the ResolvePolicy method, with any body, and a specified content type
+func NewResolvePolicyRequestWithBody(server string, params *ResolvePolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/runtime/v1alpha1/policies:resolve")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewListPolicyRunsRequest constructs an http.Request for the ListPolicyRuns method
 func NewListPolicyRunsRequest(server string, params *ListPolicyRunsParams) (*http.Request, error) {
 	var err error
@@ -6099,6 +6243,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Check an action using the authenticated caller identity and current enriched ChangeSet. A matching Policy binding enables its resource; otherwise the Scene default Policy enables unbound resources. With neither a binding nor a default Policy, return NOT_ENABLED without creating a Run. Reuse an unexpired matching Run or create a new assessment generation. The selected Policy and explicit Revision pin are part of the assessment key. Changing either selects a separate assessment. An unpinned active Revision update preserves the frozen Revision of an unexpired Run. This is a fresh observation on every call, not an Idempotency-Key replay. NOT_ENABLED does not grant business authorization. NEED_EVIDENCE returns the frozen Revision, ChangeSet and scoped submission URL. A submission credential is returned only when this call creates the Run; reuse requires the securely saved credential or explicit recovery. No Override semantics are implemented.
 	CheckActionWithResponse(ctx context.Context, params *CheckActionParams, body CheckActionJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckActionResponse, error)
+
+	// ResolvePolicyWithBodyWithResponse performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ResolvePolicyWithBodyWithResponse(ctx context.Context, params *ResolvePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolvePolicyResponse, error)
+
+	// ResolvePolicyWithResponse performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+	ResolvePolicyWithResponse(ctx context.Context, params *ResolvePolicyParams, body ResolvePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePolicyResponse, error)
 
 	// ListPolicyRunsWithResponse performs a GET /runtime/v1alpha1/runs (the `ListPolicyRuns` operationId) request.
 	//
@@ -8675,6 +8833,68 @@ func (r CheckActionResponse) ContentType() string {
 	return ""
 }
 
+// ResolvePolicyResponse200Headers the declared response headers of an HTTP 200 response for ResolvePolicy
+type ResolvePolicyResponse200Headers struct {
+	XTraceID string
+}
+
+// ResolvePolicyResponseDefaultHeaders the declared response headers of an HTTP default response for ResolvePolicy
+type ResolvePolicyResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type ResolvePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PolicyResolveResponse
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *RunError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ResolvePolicyResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ResolvePolicyResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResolvePolicyResponse) GetJSON200() *PolicyResolveResponse {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ResolvePolicyResponse) GetJSONDefault() *RunError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResolvePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResolvePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResolvePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResolvePolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListPolicyRunsResponse200Headers the declared response headers of an HTTP 200 response for ListPolicyRuns
 type ListPolicyRunsResponse200Headers struct {
 	XTraceID string
@@ -9885,6 +10105,32 @@ func (c *ClientWithResponses) CheckActionWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseCheckActionResponse(rsp)
+}
+
+// ResolvePolicyWithBodyWithResponse performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ResolvePolicyWithBodyWithResponse(ctx context.Context, params *ResolvePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolvePolicyResponse, error) {
+	rsp, err := c.ResolvePolicyWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolvePolicyResponse(rsp)
+}
+
+// ResolvePolicyWithResponse performs a POST /runtime/v1alpha1/policies:resolve (the `ResolvePolicy` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Read-only effective policy resolution using the authenticated caller identity and current enriched ChangeSet or explicit resources. Evaluates matching Policy bindings first and falls back to the Scene default Policy without acquiring Scene write locks, creating a Run, issuing credentials, or writing audit records. Returns enabled=false when neither a binding nor a Scene default Policy matches; fails closed on missing Scene, binding conflicts, unpublished policies, or unavailable SPI resolvers.
+func (c *ClientWithResponses) ResolvePolicyWithResponse(ctx context.Context, params *ResolvePolicyParams, body ResolvePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolvePolicyResponse, error) {
+	rsp, err := c.ResolvePolicy(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResolvePolicyResponse(rsp)
 }
 
 // ListPolicyRunsWithResponse performs a GET /runtime/v1alpha1/runs (the `ListPolicyRuns` operationId) request.
@@ -12263,6 +12509,62 @@ func ParseCheckActionResponse(rsp *http.Response) (*CheckActionResponse, error) 
 	return response, nil
 }
 
+// ParseResolvePolicyResponse parses an HTTP response from a ResolvePolicyWithResponse call
+func ParseResolvePolicyResponse(rsp *http.Response) (*ResolvePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResolvePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyResolveResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest RunError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ResolvePolicyResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers ResolvePolicyResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
 // ParseListPolicyRunsResponse parses an HTTP response from a ListPolicyRunsWithResponse call
 func ParseListPolicyRunsResponse(rsp *http.Response) (*ListPolicyRunsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12870,6 +13172,9 @@ type ServerInterface interface {
 
 	// (POST /runtime/v1alpha1/actions:check)
 	CheckAction(w http.ResponseWriter, r *http.Request, params CheckActionParams)
+
+	// (POST /runtime/v1alpha1/policies:resolve)
+	ResolvePolicy(w http.ResponseWriter, r *http.Request, params ResolvePolicyParams)
 
 	// (GET /runtime/v1alpha1/runs)
 	ListPolicyRuns(w http.ResponseWriter, r *http.Request, params ListPolicyRunsParams)
@@ -14882,6 +15187,51 @@ func (siw *ServerInterfaceWrapper) CheckAction(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ResolvePolicy operation middleware
+func (siw *ServerInterfaceWrapper) ResolvePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResolvePolicyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF ResolvePolicyParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolvePolicy(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPolicyRuns operation middleware
 func (siw *ServerInterfaceWrapper) ListPolicyRuns(w http.ResponseWriter, r *http.Request) {
 
@@ -15437,6 +15787,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/meta/capabilities", wrapper.GetCapabilities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/openapi.yaml", wrapper.GetOpenAPI)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runtime/v1alpha1/actions:check", wrapper.CheckAction)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runtime/v1alpha1/policies:resolve", wrapper.ResolvePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runtime/v1alpha1/runs", wrapper.ListPolicyRuns)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runtime/v1alpha1/runs", wrapper.CreatePolicyRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runtime/v1alpha1/runs/{runId}", wrapper.GetPolicyRun)

@@ -13,6 +13,7 @@ type Repository interface {
 	ReplayPolicyRun(context.Context, Scope, string, string, int64) (PolicyRun, error)
 	GetPolicyRun(ctx context.Context, scope Scope, id string) (PolicyRun, error)
 	CreatePolicyRun(ctx context.Context, scope Scope, input PolicyRunCreateInput) (PolicyRun, bool, string, error)
+	ResolvePolicySelection(ctx context.Context, scope Scope, input PolicySelectionResolveInput) (ResolvePolicyResult, error)
 	SubmitSnapshot(ctx context.Context, scope Scope, runID string, input SnapshotSubmitInput) (SnapshotSubmission, bool, error)
 	RefreshPolicyRun(ctx context.Context, scope Scope, id string, now int64) (PolicyRun, error)
 	RotatePolicySubmissionCredential(ctx context.Context, scope Scope, id, hash string, now func() int64) (PolicyRun, error)
