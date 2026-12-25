@@ -226,3 +226,112 @@ func TestActionCheckHTTPConfigurationAndCredentialReplay(t *testing.T) {
 		t.Fatalf("unconfigured API exposed generated validation: %d", w.Code)
 	}
 }
+
+func TestResolvePolicyHTTP(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.Open(ctx, config.Config{DataDir: t.TempDir(), Database: config.Database{Driver: "sqlite"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	runs := runapp.New(store.Runs()).WithScenePlugins(func(ctx context.Context, scope runapp.Scope, scene string) (runapp.ScenePlugins, error) {
+		_, err := store.Specs().GetSceneModel(ctx, spec.Scope{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID}, scene)
+		if errors.Is(err, spec.ErrNotFound) {
+			return runapp.ScenePlugins{}, runapp.ErrNotFound
+		}
+		if err != nil {
+			return runapp.ScenePlugins{}, err
+		}
+		return runapp.ScenePlugins{}, nil
+	})
+	handler := New(store, Options{Origin: "http://example.com", TrustedOperatorNamespace: "example", ModelSpecs: spec.New(store.Specs()), ModelRuns: runs})
+	call := func(method, path string, body any) *httptest.ResponseRecorder {
+		var reader *bytes.Reader
+		if body != nil {
+			data, _ := json.Marshal(body)
+			reader = bytes.NewReader(data)
+		} else {
+			reader = bytes.NewReader(nil)
+		}
+		r := httptest.NewRequest(method, "http://example.com"+path, reader)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Guardrail-CSRF", "1")
+		r.Header.Set("X-Operator", "100001")
+		r.Header.Set("Idempotency-Key", "init")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+
+	wInit := call("POST", "/api/v1alpha1/scenes/recovery:initialize", map[string]any{
+		"name": "Recovery", "defaultPolicyName": "default", "yaml": sampleHTTPSpec, "setAsDefault": false,
+	})
+	if wInit.Code != 201 {
+		t.Fatalf("init: %d %s", wInit.Code, wInit.Body)
+	}
+	var created spec.InitializedScene
+	if err := json.Unmarshal(wInit.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	// Missing Scene -> 404.
+	if w := call("POST", "/runtime/v1alpha1/policies:resolve", map[string]any{"sceneKey": "missing"}); w.Code != 404 {
+		t.Fatalf("missing scene: %d %s", w.Code, w.Body)
+	}
+	// Invalid payloads -> 400.
+	for _, bad := range []map[string]any{
+		{},
+		{"sceneKey": "recovery", "resources": []any{}},
+		{"sceneKey": "recovery", "unknownField": true},
+	} {
+		if w := call("POST", "/runtime/v1alpha1/policies:resolve", bad); w.Code != 400 {
+			t.Fatalf("bad body %v: got %d %s", bad, w.Code, w.Body)
+		}
+	}
+
+	// Unbound resource without default -> 200 enabled=false, Cache-Control: no-store.
+	w := call("POST", "/runtime/v1alpha1/workspaces/default/policies:resolve", map[string]any{
+		"sceneKey":  "recovery",
+		"resources": []map[string]string{{"kind": "application", "id": "7"}},
+	})
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Trace-ID") == "" {
+		t.Fatalf("disabled resolve headers/status: %d %v %s", w.Code, w.Header(), w.Body)
+	}
+	var res runapp.ResolvePolicyResult
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || res.Enabled || res.Enforcement != "" {
+		t.Fatalf("disabled resolve body: %+v %v", res, err)
+	}
+
+	// Bind application 7 as ENFORCE -> 200 enabled=true, enforcement=ENFORCE.
+	if wBind := call("PUT", "/api/v1alpha1/scenes/recovery/bindings/application/7", map[string]any{
+		"policyId": created.Policy.ID, "enforcement": "ENFORCE",
+	}); wBind.Code != 200 {
+		t.Fatalf("bind: %d %s", wBind.Code, wBind.Body)
+	}
+	w = call("POST", "/runtime/v1alpha1/policies:resolve", map[string]any{
+		"sceneKey":  "recovery",
+		"resources": []map[string]string{{"kind": "application", "id": "7"}},
+	})
+	if w.Code != 200 {
+		t.Fatalf("enabled resolve: %d %s", w.Code, w.Body)
+	}
+	res = runapp.ResolvePolicyResult{}
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || !res.Enabled || res.Enforcement != "ENFORCE" || res.PolicyID != created.Policy.ID || res.PolicyRevisionID != created.Revision.ID || res.Selection == nil || res.Selection.Source != "binding" {
+		t.Fatalf("enabled resolve body: %+v %v", res, err)
+	}
+
+	// Verify no Run was created.
+	wRuns := call("GET", "/runtime/v1alpha1/runs", nil)
+	if wRuns.Code != 200 || !strings.Contains(wRuns.Body.String(), `"items":[]`) {
+		t.Fatalf("resolve must not create runs: %d %s", wRuns.Code, wRuns.Body)
+	}
+
+	// Hidden when ModelRuns is nil.
+	rHidden := httptest.NewRequest("POST", "http://example.com/runtime/v1alpha1/policies:resolve", nil)
+	rHidden.Header.Set("X-Operator", "100001")
+	wHidden := httptest.NewRecorder()
+	New(store, Options{Origin: "http://example.com", TrustedOperatorNamespace: "example", ModelSpecs: spec.New(store.Specs())}).ServeHTTP(wHidden, rHidden)
+	if wHidden.Code != 404 {
+		t.Fatalf("hidden policies:resolve returned %d", wHidden.Code)
+	}
+}

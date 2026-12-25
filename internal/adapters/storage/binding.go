@@ -212,9 +212,10 @@ type bindingSelection struct {
 	Resources                         []resource.Reference
 }
 
-// Select persisted references inside the Scene-locked Run creation transaction.
-// A partially bound or conflicting resource set cannot use the default Policy.
-func selectBinding(ctx context.Context, tx *sql.Tx, scope runapp.Scope, scene string, refs []resource.Reference) (bindingSelection, error) {
+// Select persisted references using either a Scene-locked transaction or a
+// read-only database handle. A partially bound or conflicting resource set
+// cannot use the default Policy.
+func selectBinding(ctx context.Context, q rowQueryer, scope runapp.Scope, scene string, refs []resource.Reference) (bindingSelection, error) {
 	if len(refs) == 0 {
 		return bindingSelection{}, nil
 	}
@@ -226,7 +227,7 @@ func selectBinding(ctx context.Context, tx *sql.Tx, scope runapp.Scope, scene st
 		terms = append(terms, fmt.Sprintf("(b.resource_kind=$%d AND b.resource_id=$%d)", len(args)+1, len(args)+2))
 		args = append(args, ref.Kind, ref.ID)
 	}
-	rows, err := tx.QueryContext(ctx, query+strings.Join(terms, " OR ")+")", args...)
+	rows, err := q.QueryContext(ctx, query+strings.Join(terms, " OR ")+")", args...)
 	if err != nil {
 		return bindingSelection{}, runError(err)
 	}

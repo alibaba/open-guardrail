@@ -79,23 +79,15 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 	if input.RevisionID != nil {
 		revisionID = *input.RevisionID
 	}
-	groups := [][]resource.Reference{}
-	if len(input.Resources) > 0 {
+	groups, sortedResources, err := normalizeResourceGroups(input.Resources)
+	if err != nil {
+		return createResult{}, err
+	}
+	if len(sortedResources) > 0 {
 		if input.RevisionID != nil {
 			return createResult{}, ErrInvalid
 		}
-		refs := slices.Clone(input.Resources)
-		slices.SortFunc(refs, func(a, b resource.Reference) int {
-			if n := cmp.Compare(a.Kind, b.Kind); n != 0 {
-				return n
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
-		input.Resources = refs
-		groups = append(groups, refs)
-		if !(resource.Resolution{Groups: groups}).Valid() {
-			return createResult{}, ErrInvalid
-		}
+		input.Resources = sortedResources
 	}
 	if !resource.ValidRunReferences(input.References) {
 		return createResult{}, ErrInvalid
@@ -128,34 +120,12 @@ func (s *Service) create(ctx context.Context, scope Scope, input CreateInput, ac
 			return createResult{}, err
 		}
 	}
-	if plugins.Enricher != nil {
-		request := resource.ChangeSetRequest{SceneKey: input.SceneKey, ChangeSet: canonical}
-		if actionCheck {
-			request.BusinessID, request.Resources = input.BusinessID, input.Resources
-		}
-		enriched, err := plugins.Enricher.EnrichChangeSet(ctx, request)
-		if errors.Is(err, resource.ErrInvalid) {
-			return createResult{}, ErrInvalid
-		}
-		if err != nil {
-			return createResult{}, resource.ErrUnavailable
-		}
-		canonical, digest, err = rundomain.Canonicalize(enriched)
-		if err != nil {
-			return createResult{}, resource.ErrUnavailable
-		}
-	}
-	if plugins.Resolver != nil && (actionCheck || (input.RevisionID == nil && len(input.Resources) == 0)) {
-		resolved, err := plugins.Resolver.ResolveResources(ctx, resource.ResolveRequest{
-			SceneKey: input.SceneKey, ChangeSet: canonical,
-		})
-		if errors.Is(err, resource.ErrInvalid) {
-			return createResult{}, ErrInvalid
-		}
-		if err != nil || !resolved.Valid() {
-			return createResult{}, resource.ErrUnavailable
-		}
-		groups = resolved.Groups
+	canonical, digest, groups, err = applyScenePlugins(ctx, plugins, input.SceneKey, input.BusinessID, input.Resources, canonical, digest, groups, pluginOptions{
+		includeActionContext: actionCheck,
+		resolveResources:     actionCheck || (input.RevisionID == nil && len(input.Resources) == 0),
+	})
+	if err != nil {
+		return createResult{}, err
 	}
 	token := s.newToken()
 	run, created, enforcement, err := s.repository.CreatePolicyRun(ctx, scope, PolicyRunCreateInput{

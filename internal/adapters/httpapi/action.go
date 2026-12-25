@@ -67,3 +67,44 @@ func (s *server) CheckAction(w http.ResponseWriter, r *http.Request, params cont
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func (s *server) ResolvePolicy(w http.ResponseWriter, r *http.Request, params contract.ResolvePolicyParams) {
+	w.Header().Set("Cache-Control", "no-store")
+	scope, ok := s.runScope(w, r)
+	if !ok {
+		return
+	}
+	var in contract.ResolvePolicyRequest
+	if !s.decodeModel(w, r, &in, rundomain.MaxChangeSetBytes+(64<<10), "sceneKey") {
+		return
+	}
+	if !modelSceneKey.MatchString(string(in.SceneKey)) {
+		s.modelRunError(w, r, runapp.ErrInvalid)
+		return
+	}
+	var resources []resource.Reference
+	if in.Resources != nil {
+		if len(*in.Resources) == 0 {
+			s.modelRunError(w, r, runapp.ErrInvalid)
+			return
+		}
+		resources = make([]resource.Reference, len(*in.Resources))
+		for i, ref := range *in.Resources {
+			resources[i] = resource.Reference{Kind: ref.Kind, ID: ref.Id}
+		}
+	}
+	var changeSet []byte
+	if in.ChangeSet != nil {
+		changeSet = *in.ChangeSet
+	}
+	out, err := s.options.ModelRuns.ResolvePolicy(r.Context(), scope, runapp.ResolvePolicyInput{
+		SceneKey:  string(in.SceneKey),
+		Resources: resources,
+		ChangeSet: changeSet,
+	})
+	if err != nil {
+		s.modelRunError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

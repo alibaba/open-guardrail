@@ -142,6 +142,34 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ActionCheckResponse'}
         default: {$ref: '#/components/responses/RunError'}
+  /runtime/v1alpha1/policies:resolve:
+    post:
+      operationId: resolvePolicy
+      description: >
+        Read-only effective policy resolution using the authenticated caller
+        identity and current enriched ChangeSet or explicit resources. Evaluates
+        matching Policy bindings first and falls back to the Scene default Policy
+        without acquiring Scene write locks, creating a Run, issuing credentials,
+        or writing audit records. Returns enabled=false when neither a binding
+        nor a Scene default Policy matches; fails closed on missing Scene,
+        binding conflicts, unpublished policies, or unavailable SPI resolvers.
+      parameters:
+        - {$ref: '#/components/parameters/CSRF'}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResolvePolicyRequest'}
+      responses:
+        '200':
+          description: Current read-only policy resolution result; never cache
+          headers:
+            X-Trace-ID: {$ref: '#/components/headers/TraceID'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyResolveResponse'}
+        default: {$ref: '#/components/responses/RunError'}
   /runtime/v1alpha1/runs:
     get: {"operationId":"listPolicyRuns","description":"List Runs in the default project. Filter by sceneKey and businessId to list all matching Runs.","parameters":[{"$ref":"#/components/parameters/RunStatusFilter"},{"$ref":"#/components/parameters/RunResultFilter"},{"$ref":"#/components/parameters/RunEnforcementFilter"},{"$ref":"#/components/parameters/RunSceneFilter"},{"$ref":"#/components/parameters/RunCreatorFilter"},{"$ref":"#/components/parameters/RunBusinessIDFilter"},{"$ref":"#/components/parameters/RunReferenceKindFilter"},{"$ref":"#/components/parameters/RunReferenceIDFilter"},{"$ref":"#/components/parameters/RunLimit"},{"$ref":"#/components/parameters/RunCursor"},{"$ref":"#/components/parameters/RunIncludeTotal"}],"security":[],"responses":{"200":{"description":"Success","headers":{"X-Trace-ID":{"$ref":"#/components/headers/TraceID"}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PolicyRunPage"}}}},"default":{"$ref":"#/components/responses/RunError"}}}
     post: {"operationId":"createPolicyRun","security":[],"responses":{"201":{"description":"Success","headers":{"X-Trace-ID":{"$ref":"#/components/headers/TraceID"}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PolicyRunCreation"}}}},"default":{"$ref":"#/components/responses/RunError"},"200":{"description":"Idempotency-Key replay; credential is not reissued","headers":{"X-Trace-ID":{"$ref":"#/components/headers/TraceID"}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PolicyRun"}}}}},"description":"Creates from the Scene default active Revision unless an explicit Revision or resource binding selects another Revision. Within a workspace and project, retry the same request with the same Idempotency-Key to replay the Run without reissuing its credential. Different content under that key returns 409 IDEMPOTENCY_CONFLICT. Use a new key for another Run, even with the same businessId.","parameters":[{"$ref":"#/components/parameters/IdempotencyKey"},{"$ref":"#/components/parameters/CSRF"}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreatePolicyRunRequest"}}}}}
@@ -374,6 +402,24 @@ components:
         finalSubmission: {$ref: '#/components/schemas/StoredSubmission'}
         submissionUrl: {type: string, description: 'Same-origin scoped runtime path. Present for NEED_EVIDENCE; resolve using the trusted service configuration.'}
         submissionCredential: {$ref: '#/components/schemas/RunSubmissionCredential'}
+    ResolvePolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [sceneKey]
+      properties:
+        sceneKey: {$ref: '#/components/schemas/SceneKey'}
+        resources: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/ResourceReference'}}
+        changeSet: {type: object, additionalProperties: true, x-go-type: json.RawMessage}
+    PolicyResolveResponse:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+        enforcement: {$ref: '#/components/schemas/Enforcement'}
+        policyId: {type: string}
+        policyRevisionId: {type: string}
+        selection: {$ref: '#/components/schemas/RunSelection'}
     ScenePlugins: {"type":"object","additionalProperties":false,"properties":{"changeSet":{"$ref":"#/components/schemas/PluginEndpoint"},"bindingCandidates":{"$ref":"#/components/schemas/PluginEndpoint"}},"x-go-type":"resource.Plugins","x-go-type-import":{"name":"resource","path":"github.com/alibaba/open-guardrail/extension/resource"}}
     SceneModel: {"type":"object","additionalProperties":false,"required":["key","name","runTtlSeconds","createdBy","createdAt","updatedBy","updatedAt"],"properties":{"defaultEnforcement":{"$ref":"#/components/schemas/Enforcement"},"canManage":{"type":"boolean","readOnly":true},"inherited":{"type":"boolean","readOnly":true},"sceneAdmin":{"type":"boolean","readOnly":true,"description":"The caller has a direct administrator grant for this scene."},"key":{"$ref":"#/components/schemas/SceneKey"},"name":{"type":"string"},"runTtlSeconds":{"type":"integer","format":"int64"},"defaultPolicyId":{"type":"string"},"plugins":{"$ref":"#/components/schemas/ScenePlugins"},"createdBy":{"type":"string","nullable":true,"readOnly":true,"x-omitempty":false,"description":"Authenticated creator; null only when historical attribution is unknown."},"createdAt":{"type":"integer","format":"int64","nullable":true,"readOnly":true,"x-omitempty":false,"description":"Unix seconds of Scene creation; null for historical Scenes."},"updatedBy":{"type":"string","nullable":true,"readOnly":true,"x-omitempty":false,"description":"Last Scene modifier; null for historical Scenes."},"updatedAt":{"type":"integer","format":"int64","nullable":true,"readOnly":true,"x-omitempty":false,"description":"Unix seconds of the last Scene modification; null for historical Scenes."}}}
     SceneModelList: {"type":"array","items":{"$ref":"#/components/schemas/SceneModel"}}
