@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- Added [migration-retry-gate](../packs/README.md#migration-retry-gate), a
+  manual pre-commit check for database migration retries.
+
 - Added read-only effective policy resolution at
   `POST /runtime/v1alpha1/policies:resolve` (and
   `/runtime/v1alpha1/workspaces/{workspaceId}/policies:resolve`), exposed in

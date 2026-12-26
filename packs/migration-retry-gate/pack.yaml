@@ -1,0 +1,23 @@
+apiVersion: guardrail.open/v1alpha1
+kind: ScenarioPack
+metadata:
+  name: migration-retry-gate
+  version: 0.1.0
+  description: Check whether retrying a database migration repeats a committed effect
+  author: alibaba/open-guardrail
+  channels: [hook]
+trust:
+  tier: declarative
+scene:
+  key: migration-retry-gate
+  name: Migration retries
+  specFile: spec.yaml
+trigger:
+  hook:
+    clients: [claude-code, codex]
+    matchCommand: git commit
+evaluator:
+  type: manual
+userFiles:
+  - source: spec.yaml
+    target: .guardrail/specs/migration-retry-gate.yaml
