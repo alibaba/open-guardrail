@@ -11,26 +11,26 @@
     },
     {
       "name": "artifact-promotion",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "channels": ["hook", "mcp"],
       "trustTier": "declarative",
-      "description": "Check an immutable artifact and target before promotion",
+      "description": "Require structured evidence identifying the immutable artifact and promotion target (manual attestation)",
       "source": "builtin:artifact-promotion"
     },
     {
       "name": "test-integrity-gate",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "channels": ["hook"],
       "trustTier": "declarative",
-      "description": "Detect deleted, skipped or weakened tests before a git commit",
+      "description": "Require structured evidence of test integrity before a git commit (manual attestation)",
       "source": "builtin:test-integrity-gate"
     },
     {
       "name": "python-write-failure-gate",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "channels": ["hook"],
       "trustTier": "declarative",
-      "description": "Detect Python handlers that report success after a required write fails",
+      "description": "Require structured evidence of how Python handlers report required write failures (manual attestation)",
       "source": "builtin:python-write-failure-gate"
     }
   ]

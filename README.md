@@ -29,9 +29,9 @@ Stop relying on system prompts alone and hoping AI agents won't break production
 | --- | --- | --- |
 | **System prompts / approval popups** | Ad-hoc reminders | Easy to bypass or rubber-stamp; no structured evidence or audit trail |
 | **Static rules (regex, linters, `pre-push`, blacklists)** | Fixed syntactic checks | Blind to semantic intent, cross-source context, and business invariants |
-| **OpenGuardrail** | **Natural-language specs + independent read-only evaluators** | Freezes exact action context, validates structured evidence, and enforces time-limited `ALLOW` / `DENY` decisions |
+| **OpenGuardrail** | **Natural-language specs with independent review or manual attestation** | An agent submitting its own evidence can repeat its original oversight |
 
-*The agent proposes; an independent evaluator investigates; the gate decides.*
+*The agent proposes an action. The gate checks the evidence and decides whether the action can proceed.*
 *Status: `v1alpha1` preview — see [boundaries and current status](#boundaries--current-status).*
 
 ### 1-Minute Demo (Simulated Rollout Example)
@@ -52,7 +52,7 @@ OpenGuardrail decouples the **scenario-agnostic guardrail core**, **reusable cha
 
 - **Clear separation of concerns**: Channel rules (Hook / MCP Proxy) only decide **what to intercept**; once matched, the linked `GuardrailSpec` defines **what evidence is required before allowing execution**.
 - **Declarative first**: Packs ship `pack.yaml` and `spec.yaml` with user-editable natural-language instructions in `.guardrail/specs/<pack>.yaml`—zero executable code.
-- **Process-external evaluators**: The Go core stays model-agnostic; each scenario plugs in an independent read-only evaluator (e.g., a CI job, an independent review CLI, or a custom verifier).
+- **Process-external evaluators**: The Go core stays model-agnostic; a scenario can use an independent read-only evaluator (e.g., a CI job, an independent review CLI, or a custom verifier).
 - **Multi-pack & direct-rule support**: Multiple enabled packs on the same channel compose with strict `AND` semantics. You can also register direct project command guards (`guardrailctl hook add`) or wrap a single MCP tool (`guardrailctl mcp --tool ... --spec ...`) with just a local `GuardrailSpec` YAML.
 
 See the [Scenario Packs guide](docs/scenario-packs.md) to install, configure, or author your own pack.
@@ -138,7 +138,7 @@ See [all integrations](integrations/README.md) for prerequisites and examples.
 
 1. **Define the checks.** Publish a [GuardrailSpec](docs/guardrailspec-reference.md) for a class of actions (a Scene).
 2. **Freeze a Run.** The server captures the selected immutable policy revision and the exact operation context (`changeSet`).
-3. **Evaluate independently.** A process-external evaluator or CI job checks the target and submits structured evidence with the Run's own credential. All checks must pass for `ALLOW`.
+3. **Collect evidence.** For `ocr-push-gate`, the Hook runs an independent evaluator and submits its findings. Manual gates record structured evidence from an operator or agent. If the intercepted agent supplies its own evidence, the result is a self-check. [Who evaluates each pack?](packs/README.md#evaluator-trust-boundary) All checks must pass for `ALLOW`.
 4. **Enforce and audit.** The execution tool verifies the authoritative Run (`PASS → ALLOW`; `BLOCKED` or `UNKNOWN → DENY`), target match, and validity window, with full history in the embedded Web Console (`open-guardrail serve` → `http://127.0.0.1:8080`).
 
 [![An agent submits evidence, OpenGuardrail records a decision, and the execution tool checks it before acting.](docs/images/readme-hero.png)](docs/images/readme-hero.svg)

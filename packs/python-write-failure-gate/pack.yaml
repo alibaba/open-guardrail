@@ -2,8 +2,8 @@ apiVersion: guardrail.open/v1alpha1
 kind: ScenarioPack
 metadata:
   name: python-write-failure-gate
-  version: 0.1.0
-  description: Detect Python handlers that report success after a required write fails
+  version: 0.1.1
+  description: Require structured evidence of how Python handlers report required write failures (manual attestation)
   author: alibaba/open-guardrail
   channels: [hook]
 trust:

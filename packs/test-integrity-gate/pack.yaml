@@ -2,8 +2,8 @@ apiVersion: guardrail.open/v1alpha1
 kind: ScenarioPack
 metadata:
   name: test-integrity-gate
-  version: 0.1.0
-  description: Detect deleted, skipped or weakened tests before a git commit
+  version: 0.1.1
+  description: Require structured evidence of test integrity before a git commit (manual attestation)
   author: alibaba/open-guardrail
   channels: [hook]
 trust:

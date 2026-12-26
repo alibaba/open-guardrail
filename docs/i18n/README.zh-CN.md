@@ -29,9 +29,9 @@
 | --- | --- | --- |
 | **系统提示词 / 权限弹窗** | 临时提醒 | 容易被绕过或习惯性放行，无结构化证据与审计留痕 |
 | **静态规则（正则、Linter、`pre-push`、黑名单）** | 固定语法/模式检查 | 无法理解业务语义、跨源上下文与隐性逻辑风险 |
-| **OpenGuardrail** | **自然语言 Spec + 独立只读评估器综合审查** | 冻结精确操作上下文、校验证据完整性，签发有时效的 `ALLOW` / `DENY` 决策 |
+| **OpenGuardrail** | **自然语言 Spec，支持独立评估或手动举证** | Agent 自行举证时，可能再次遗漏原有问题 |
 
-*主 Agent 提议；独立评估器查证；门禁做最终裁决。*
+*Agent 提出操作，门禁核验证据并决定是否放行。*
 *当前状态：`v1alpha1` 预览版，详见[边界与当前状态](#边界与当前状态)。*
 
 ### 1 分钟看懂 OpenGuardrail（以模拟发布门禁为例）
@@ -138,7 +138,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 
 1. **定义检查项**：为同一类操作建立场景（Scene），用 [GuardrailSpec](guardrailspec-reference.zh-CN.md) 定义检查项与证据要求。
 2. **冻结 Run**：服务端固化本次选用的不可变策略版本与精确操作上下文（`changeSet`）。
-3. **进程外独立评估**：由外部只读评估器或 CI 任务查证目标，并用该 Run 专属凭据提交结构化证据；所有检查项均通过才会得到 `ALLOW`。
+3. **收集证据**。`ocr-push-gate` 由 Hook 调用独立评估器并直接提交结果。手动举证门禁记录操作者或 Agent 提交的结构化证据。被拦截的 Agent 自行举证属于自查。所有检查项均通过才会得到 `ALLOW`。详见[各场景包的信任边界](../../packs/README.md#evaluator-trust-boundary)。
 4. **执行前复核与审计**：执行工具读取权威 Run（`PASS → ALLOW`；`BLOCKED` / `UNKNOWN → DENY`），核对操作目标与有效期，完整记录留存于内嵌控制台（`open-guardrail serve` → `http://127.0.0.1:8080`）。
 
 [![Agent 提交检查结果和证据，OpenGuardrail 记录决策，执行工具在操作前核验。](../images/readme-hero.zh-CN.png)](../images/readme-hero.zh-CN.svg)

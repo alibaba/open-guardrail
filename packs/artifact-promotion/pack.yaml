@@ -2,8 +2,8 @@ apiVersion: guardrail.open/v1alpha1
 kind: ScenarioPack
 metadata:
   name: artifact-promotion
-  version: 0.1.0
-  description: Check an immutable artifact and target before promotion
+  version: 0.1.1
+  description: Require structured evidence identifying the immutable artifact and promotion target (manual attestation)
   author: alibaba/open-guardrail
   channels: [hook, mcp]
 trust:

@@ -118,7 +118,11 @@ func TestTemplateLifecycle(t *testing.T) {
 		t.Fatal("re-enabled stale registration")
 	}
 	hook(2, "check", "--command", command)
-	cached := filepath.Join(store.Home, "packs", name, "0.1.0", "spec.yaml")
+	entries, err := store.Entries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := filepath.Join(store.Home, "packs", name, entries[name].Version, "spec.yaml")
 	if err := os.WriteFile(cached, custom, 0600); err != nil {
 		t.Fatal(err)
 	}

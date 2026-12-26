@@ -4,12 +4,27 @@ This directory contains the built-in declarative ScenarioPacks embedded in the
 OpenGuardrail plugins and listed in [registry.json](registry.json). Each
 subdirectory is one immutable pack version.
 
-| Pack | Version | Channels | Purpose |
-| --- | --- | --- | --- |
-| [ocr-push-gate](ocr-push-gate/pack.yaml) | 0.2.0 | hook | Independent semantic code review before a single-branch `git push` |
-| [artifact-promotion](artifact-promotion/pack.yaml) | 0.1.0 | hook, mcp | Check an immutable artifact and target before promotion |
-| [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.0 | hook | Detect deleted, skipped or weakened tests before `git commit` |
-| [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.0 | hook | Detect Python handlers that report success after a required write fails |
+| Pack | Version | Channels | Evaluator | Purpose |
+| --- | --- | --- | --- | --- |
+| [ocr-push-gate](ocr-push-gate/pack.yaml) | 0.2.0 | hook | ocr (independent) | Review a single-branch `git push` |
+| [artifact-promotion](artifact-promotion/pack.yaml) | 0.1.1 | hook, mcp | manual (attestation) | Require evidence identifying the immutable artifact and promotion target |
+| [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about deleted, skipped or weakened tests before `git commit` |
+| [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about Python handlers that may report success after a required write fails |
+
+## Evaluator trust boundary
+
+**Independent evaluator (`ocr-push-gate`).** The Hook runs a read-only
+evaluator in a separate process and submits its findings directly. The Hook
+never exposes the Run's submission credential to the intercepted coding agent.
+
+**Manual attestation (`artifact-promotion`, `test-integrity-gate`,
+`python-write-failure-gate`).** These packs require structured evidence and
+record it with the Run for audit. An operator, their agent or an external
+orchestrator can submit observations from a release checklist, for example.
+When the intercepted agent supplies its own verdict and evidence, the record
+documents a self-check. The agent may miss the same problem twice. For an
+independent review, use `ocr-push-gate` for pushes or connect a separate
+evaluator for the action you need to check.
 
 ## What a commit decision covers
 
@@ -52,7 +67,7 @@ tests, then submits one verdict with evidence for the `test-integrity` check:
 - `UNKNOWN` when the staged diff, before or after test contents, or the relevant
   test scope cannot be inspected reliably.
 
-### Caught by the pack, missed by static rules
+### Example of a weakened assertion to flag
 
 ```diff
 - expect(total).toBe(42)
