@@ -248,7 +248,8 @@ def _check_gate(cli, state_dir, *, polling):
         return False
     print(f"Run {run_id}: status={final['status']} result={final.get('result')} "
           f"decision={final.get('decision')}")
-    decision_expired = final.get("decisionExpiresAt", 0) <= time.time()
+    expires = final.get("decisionExpiresAt")
+    decision_expired = not (type(expires) is int and expires > time.time())
     business_evidence = "NOT_CHECKED"
     allowed = (final["status"] == "FINISHED" and final.get("result") == "PASS"
                and final.get("decision") == "ALLOW"
@@ -276,7 +277,7 @@ def _check_gate(cli, state_dir, *, polling):
                                "promotion stopped", server_decision="ALLOW") from error
     # The stored Snapshot read can take time; freshness must hold at release too.
     if allowed:
-        decision_expired = final.get("decisionExpiresAt", 0) <= time.time()
+        decision_expired = expires <= time.time()
     allowed = allowed and not decision_expired
     if final["status"] in ("FINISHED", "EXPIRED"):
         # The pipeline is done with this Submission Credential; erase local copies.

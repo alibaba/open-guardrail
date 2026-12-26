@@ -52,7 +52,7 @@ Keep credentials and sensitive records out of the Run.
 
 Call `scale_down_with_run(cli, server, run_id, change_set, read_scale, scale)`
 from the trusted executor. It reads the authoritative Run using
-`guardrailctl --format json run get`. Only an exact match for the Run ID,
+`guardrailctl --format json run verify`. Only an exact match for the Run ID,
 Scene and changeSet with `FINISHED`, `PASS`, `ALLOW` and an unexpired decision
 can proceed. This Spec gives decisions a 60-second lifetime.
 

@@ -41,13 +41,19 @@ class ScaleDownGateTest(unittest.TestCase):
             self.change["targetReplicas"] = 0
             return self.live
 
+        def verify(argv, **kwargs):
+            self.assertEqual(json.loads(Path(argv[-1]).read_text()), approved)
+            return self.command.return_value
+
+        self.command.side_effect = verify
         self.read_scale.side_effect = read
         self.assertEqual(self.invoke(), "scaled")
         self.command.assert_called_once_with(
-            ["guardrailctl", "--format", "json", "run", "get", "--server",
-             "https://guardrail.example.test", "run_test"],
+            ["guardrailctl", "--format", "json", "run", "verify", "run_test", "--server",
+             "https://guardrail.example.test", "--scene", "k8s-ops-guard", "--change-set-file", mock.ANY],
             capture_output=True, encoding="utf-8", check=True, timeout=30,
         )
+        self.assertFalse(Path(self.command.call_args.args[0][-1]).exists())
         self.read_scale.assert_called_once_with(
             approved["cluster"], approved["namespace"], approved["name"])
         self.scale.assert_called_once_with(approved)
@@ -66,21 +72,17 @@ class ScaleDownGateTest(unittest.TestCase):
         self.command.assert_not_called()
         self.scale.assert_not_called()
 
-    def test_invalid_run_or_wrong_operation_never_reaches_cluster(self):
-        original = self.run
-        for patch in ({"id": "run_other"}, {"sceneKey": "other"}, {"status": "OPEN"},
-                      {"result": "UNKNOWN"}, {"result": "BLOCKED"}, {"decision": "DENY"},
-                      {"changeSet": {**self.change, "targetReplicas": 2}},
-                      {"changeSet": {**self.change, "currentReplicas": 5.0}},
-                      *({"decisionExpiresAt": v} for v in (None, "2000", True, 999, 1000))):
-            self.run = {**original, **patch}
+    def test_invalid_expiry_never_reaches_cluster(self):
+        for value in (None, "2000", True, 999, 1000, 2000.0):
+            patch = {"decisionExpiresAt": value}
+            self.run.update(patch)
             with self.subTest(patch=patch), self.assertRaises(gate.GateDenied):
                 self.invoke()
         self.read_scale.assert_not_called()
         self.scale.assert_not_called()
 
     def test_unavailable_or_malformed_cli_never_reaches_cluster(self):
-        for error in (OSError(), subprocess.CalledProcessError(1, "guardrailctl"),
+        for error in (OSError(), subprocess.CalledProcessError(5, "guardrailctl"),
                       subprocess.TimeoutExpired("guardrailctl", 30)):
             self.command.side_effect = error
             with self.subTest(error=error), self.assertRaises(gate.GateDenied):

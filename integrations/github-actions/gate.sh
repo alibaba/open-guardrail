@@ -138,7 +138,7 @@ if [ "$OG_MODE" = "create" ] || [ "$OG_MODE" = "evaluate" ]; then
   "$OG_CTL" "${submit_args[@]}" "$OG_RUN_ID" > "$work_dir/accepted.json"
 fi
 
-if [ -z "$OG_RUN_ID" ]; then
+if [[ -z "$OG_RUN_ID" || "$OG_RUN_ID" == -* ]]; then
   echo "::error::run-id is required in gate and verify modes; create a Run and hand off its credential before waiting"
   exit 1
 fi
@@ -161,41 +161,36 @@ if [ "$OG_MODE" = "gate" ]; then
     echo "::error::OpenGuardrail blocked deployment: run wait failed (runId=$OG_RUN_ID, timeout=${OG_WAIT_TIMEOUT:-default}, exitCode=$wait_status). See guardrailctl diagnostics above."
     exit "$wait_status"
   fi
+fi
+
+verify_args=(--format json run verify "$OG_RUN_ID" --server "$OG_SERVER" --scene "$OG_SCENE" --change-set-file "$changeset_file")
+if [ -n "$OG_BUSINESS_ID" ]; then
+  verify_args+=(--business-id "$OG_BUSINESS_ID")
+fi
+
+# Only verify can authorize deployment. On rejection, get is diagnostic only.
+decision=DENY
+if run_json=$("$OG_CTL" "${verify_args[@]}"); then
+  if jq -e 'type == "object" and has("id")' >/dev/null <<< "$run_json"; then
+    decision=ALLOW
+  else
+    verify_status=1
+    run_json='{}'
+  fi
 else
-  run_json=$("$OG_CTL" --format json run get --server "$OG_SERVER" "$OG_RUN_ID")
+  verify_status=$?
+  run_json='{}'
+  if [ "$verify_status" -eq 5 ]; then
+    run_json=$("$OG_CTL" --format json run get --server "$OG_SERVER" "$OG_RUN_ID") || run_json='{}'
+  fi
 fi
-
-if ! printf '%s' "$run_json" | jq -e \
-  --arg id "$OG_RUN_ID" --arg scene "$OG_SCENE" --arg business "$OG_BUSINESS_ID" \
-  --slurpfile expected "$changeset_file" \
-  '.id == $id and .sceneKey == $scene and .changeSet == $expected[0] and ($business == "" or .businessId == $business)' > /dev/null; then
-  echo "decision=DENY" >> "$GITHUB_OUTPUT"
-  echo "result=UNKNOWN" >> "$GITHUB_OUTPUT"
-  echo "::error::OpenGuardrail Run does not match the expected scene, deployment context, or business ID (runId=$OG_RUN_ID)"
-  exit 1
-fi
-
-status=$(printf '%s' "$run_json" | jq -r '.status // empty')
 run_decision=$(printf '%s' "$run_json" | jq -r 'if .decision == "ALLOW" then "ALLOW" else "DENY" end')
 result=$(printf '%s' "$run_json" | jq -r 'if .result == "PASS" or .result == "BLOCKED" then .result else "UNKNOWN" end')
-expires_at=$(printf '%s' "$run_json" | jq -r '
-  if (has("decisionExpiresAt") | not) then "missing"
-  elif (.decisionExpiresAt | type) != "number" then "invalid-type"
-  else .decisionExpiresAt end')
-now_epoch=$(date +%s)
-
 echo "run-decision=$run_decision" >> "$GITHUB_OUTPUT"
 echo "result=$result" >> "$GITHUB_OUTPUT"
-
-if [ "$status" != "FINISHED" ] || [ "$result" != "PASS" ] || [ "$run_decision" != "ALLOW" ]; then
-  echo "decision=DENY" >> "$GITHUB_OUTPUT"
-  echo "::error::OpenGuardrail blocked deployment (runId=$OG_RUN_ID, status=$status, result=$result, run-decision=$run_decision)"
-  exit 1
-fi
-if ! [[ "$expires_at" =~ ^[0-9]+$ ]] || ! [ "$expires_at" -gt "$now_epoch" ]; then
-  echo "decision=DENY" >> "$GITHUB_OUTPUT"
-  echo "::error::OpenGuardrail ALLOW decision has missing, invalid or expired validity (runId=$OG_RUN_ID, decisionExpiresAt=$expires_at)"
-  exit 1
+echo "decision=$decision" >> "$GITHUB_OUTPUT"
+if [ "$decision" != "ALLOW" ]; then
+  echo "::error::OpenGuardrail verification failed (runId=$OG_RUN_ID, exitCode=$verify_status)"
+  exit "$verify_status"
 fi
 echo "OpenGuardrail verified ALLOW (runId=$OG_RUN_ID, result=$result)"
-echo "decision=ALLOW" >> "$GITHUB_OUTPUT"

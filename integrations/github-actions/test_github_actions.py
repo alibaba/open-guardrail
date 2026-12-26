@@ -96,9 +96,9 @@ class GitHubActionsAssetsTest(unittest.TestCase):
         for removed_flag in ("--key-file", "--token-file", "--run-id"):
             self.assertNotIn(removed_flag, script)
         self.assertIn("--credential-file", script)
-        self.assertIn('"$run_decision" != "ALLOW"', script)
-        self.assertIn('"$result" != "PASS"', script)
-        self.assertIn('"$status" != "FINISHED"', script)
+        self.assertIn('--format json run verify "$OG_RUN_ID"', script)
+        self.assertIn('--change-set-file "$changeset_file"', script)
+        self.assertIn('--business-id "$OG_BUSINESS_ID"', script)
 
     def test_example_workflow_has_independent_verify_job(self):
         wf_path = GHA_DIR / "release-gate-example.yml"
@@ -196,6 +196,15 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                 "        print(responses.get('wait_error', 'run wait failed'), file=sys.stderr)\n"
                 "        sys.exit(responses['wait_exit_code'])\n"
                 "    print(json.dumps(responses['wait']))\n"
+                "elif argv[:2] == ['run', 'verify']:\n"
+                "    assert sys.argv[1:3] == ['--format', 'json']\n"
+                "    expected = json.loads(pathlib.Path(argv[argv.index('--change-set-file') + 1]).read_text())\n"
+                "    run = responses.get('get', responses.get('wait'))\n"
+                "    if (responses.get('reject') or argv[2] != run['id'] or expected != run['changeSet']\n"
+                "        or argv[argv.index('--scene') + 1] != run['sceneKey']\n"
+                "        or ('--business-id' in argv and argv[argv.index('--business-id') + 1] != run['businessId'])):\n"
+                "        sys.exit(5)\n"
+                "    print(json.dumps(run))\n"
                 "elif len(argv) >= 2 and argv[0] == 'run' and argv[1] == 'get':\n"
                 "    print(json.dumps(responses['get']))\n"
                 "else:\n"
@@ -266,6 +275,7 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                        "policyRevisionId": "rev_1", "specDigest": "digest_1"},
             "revision": {"id": "rev_1", "digest": "digest_1",
                          "yaml": (GHA_DIR / "release-gate.yaml").read_text()},
+            "reject": verdict != "PASS",
             "get": {"id": "run_eval", "status": "FINISHED", "sceneKey": "release-gate",
                     "changeSet": WORKFLOW_CONTEXT, "result": verdict,
                     "decision": "ALLOW" if verdict == "PASS" else "DENY",
@@ -331,8 +341,8 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
                 self.assertEqual(values["result"], verdict)
                 self.assertEqual([call[:2] for call in calls], [
                     ["scene", "create"], ["run", "create"], ["run", "revision"],
-                    ["run", "submission"], ["run", "get"],
-                ])
+                    ["run", "submission"], ["run", "verify"],
+                ] + ([] if verdict == "PASS" else [["run", "get"]]))
                 self.assertIn("attempt-1-submit", calls[3])
                 self.assertEqual(self.accepted_snapshot["verdict"], verdict)
                 self.assertEqual([c["checkId"] for c in self.accepted_snapshot["checks"]],
@@ -473,7 +483,8 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
         self.assertEqual(outputs["decision"], "ALLOW")
         self.assertEqual(outputs["run-decision"], "ALLOW")
         self.assertEqual(outputs["result"], "PASS")
-        self.assertEqual(calls, [["run", "wait", "--server", "http://127.0.0.1:8080", "--timeout", "2m", "run_456"]])
+        self.assertEqual(calls[0], ["run", "wait", "--server", "http://127.0.0.1:8080", "--timeout", "2m", "run_456"])
+        self.assertEqual(calls[1][:3], ["run", "verify", "run_456"])
 
     def test_gate_requires_existing_run_without_creating_one(self):
         proc, _, calls, _ = self._run_action("gate", {})
@@ -510,18 +521,16 @@ class GitHubActionsScriptExecutionTest(unittest.TestCase):
             payload.update(sceneKey="release-gate", changeSet=WORKFLOW_CONTEXT)
             proc, outputs, calls, _ = self._run_action(
                 "verify",
-                {"get": payload},
+                {"get": payload, "reject": True},
                 extra_env={"OG_RUN_ID": payload["id"]},
             )
             self.assertNotEqual(proc.returncode, 0, f"expected failure for {payload}")
             self.assertEqual(outputs["decision"], "DENY")
             self.assertEqual(outputs["run-decision"], payload["decision"])
             self.assertEqual(outputs["result"], payload["result"])
-            if payload["id"] == "run_3":
-                self.assertIn("decisionExpiresAt=missing", proc.stdout)
-            if payload["id"] == "run_5":
-                self.assertIn("decisionExpiresAt=invalid-type", proc.stdout)
-            self.assertEqual(calls[0], ["run", "get", "--server", "http://127.0.0.1:8080", payload["id"]])
+            self.assertEqual(proc.returncode, 5)
+            self.assertEqual(calls[0][:3], ["run", "verify", payload["id"]])
+            self.assertEqual(calls[1][:2], ["run", "get"])
 
     def test_verify_matches_trusted_deployment_identity(self):
         valid = {

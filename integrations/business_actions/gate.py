@@ -1,8 +1,9 @@
 """Reference execution-side gate for an application-owned business action."""
 
 import json
-import math
+from pathlib import Path
 import subprocess
+import tempfile
 import time
 
 
@@ -19,7 +20,7 @@ def execute_with_run(cli, server, run_id, scene, change_set, execute):
     """
     if (any(not isinstance(value, str) or not value.strip()
             for value in (cli, server, run_id, scene))
-            or not isinstance(change_set, dict) or not change_set):
+            or run_id.startswith("-") or not isinstance(change_set, dict) or not change_set):
         raise GateDenied("An exact Run, Scene and nonempty changeSet are required")
     try:
         expected = json.dumps(change_set, sort_keys=True, allow_nan=False)
@@ -27,24 +28,19 @@ def execute_with_run(cli, server, run_id, scene, change_set, execute):
     except (TypeError, ValueError):
         raise GateDenied("The changeSet must be a JSON object") from None
     try:
-        result = subprocess.run(
-            [cli, "--format", "json", "run", "get", "--server", server, run_id],
-            capture_output=True, text=True, encoding="utf-8", check=True, timeout=30,
-        )
-        run = json.loads(result.stdout)
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "change.json"
+            file.write_text(expected, encoding="utf-8")
+            response = subprocess.run(
+                [cli, "--format", "json", "run", "verify", run_id, "--server", server,
+                 "--scene", scene, "--change-set-file", str(file)],
+                capture_output=True, encoding="utf-8", check=True, timeout=30,
+            )
+            run = json.loads(response.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
-        raise GateDenied("The authoritative Run could not be read") from None
-    if not isinstance(run, dict):
-        raise GateDenied("The authoritative Run is malformed")
-    try:
-        matches = json.dumps(run.get("changeSet"), sort_keys=True, allow_nan=False) == expected
-    except (TypeError, ValueError):
-        matches = False
-    expires = run.get("decisionExpiresAt")
-    if not (run.get("id") == run_id and run.get("sceneKey") == scene and matches
-            and run.get("status") == "FINISHED" and run.get("result") == "PASS"
-            and run.get("decision") == "ALLOW"
-            and type(expires) in (int, float) and math.isfinite(expires)
-            and expires > time.time()):
-        raise GateDenied("The Run does not authorize this exact action now")
+        raise GateDenied("The authoritative Run could not be verified") from None
+    # The decision must still be fresh after the CLI returns.
+    expires = run.get("decisionExpiresAt") if isinstance(run, dict) else None
+    if type(expires) is not int or expires <= time.time():
+        raise GateDenied("A current decision is required")
     return execute(payload)
