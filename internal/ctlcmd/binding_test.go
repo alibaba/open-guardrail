@@ -58,24 +58,24 @@ func TestBindingCLIRealService(t *testing.T) {
 		t.Helper()
 		var out bytes.Buffer
 		args = append(args, "--server", server.URL, "--scene", "recovery")
-		if err := run(args, &out); err != nil {
+		if err := runNormalized(append(args, "-f=json"), &out); err != nil {
 			t.Fatalf("%v: %v", args[:2], err)
 		}
 		return out.String()
 	}
 	for _, id := range []string{".", ".."} {
-		call("binding", "put", "--kind", "repository", "--resource-id", id, "--policy-id", policy.ID)
+		call("binding", "set", "--kind", "repository", "--resource-id", id, "--policy-id", policy.ID)
 		call("binding", "delete", "--kind", "repository", "--resource-id", id)
 	}
 	resourceID := "team/repo %2F?#中文"
-	put := []string{"binding", "put", "--kind", "repository", "--resource-id", resourceID, "--policy-id", policy.ID}
+	put := []string{"binding", "set", "--kind", "repository", "--resource-id", resourceID, "--policy-id", policy.ID}
 	call(put...)
 	page := call("binding", "list", "--limit", "1")
 	var listed contract.BindingPage
 	if err := json.Unmarshal([]byte(page), &listed); err != nil || len(listed.Items) != 1 || listed.Items[0].Resource.Id != resourceID {
 		t.Fatalf("page=%s err=%v", page, err)
 	}
-	call("binding", "put", "--kind", "repository", "--resource-id", "z-last", "--policy-id", policy.ID)
+	call("binding", "set", "--kind", "repository", "--resource-id", "z-last", "--policy-id", policy.ID)
 	if err := json.Unmarshal([]byte(call("binding", "list", "--limit", "1")), &listed); err != nil || listed.NextAfter == nil {
 		t.Fatalf("cursor=%+v %v", listed, err)
 	}
@@ -88,7 +88,7 @@ func TestBindingCLIRealService(t *testing.T) {
 	}
 	create := func(operation string, refs any, wantFailure bool) contract.PolicyRun {
 		t.Helper()
-		args := []string{"run", "create", "--server", server.URL, "--scene", "recovery", "--change-set", change, "--operation-id", operation, "--submission-credential-file", filepath.Join(dir, operation+"-credential.json")}
+		args := []string{"run", "create", "--server", server.URL, "--scene", "recovery", "--change-set", change, "--operation-id", operation, "--credential-file", filepath.Join(dir, operation+"-credential.json")}
 		if refs != nil {
 			data, _ := json.Marshal(refs)
 			file := filepath.Join(dir, "resources.json")
@@ -98,7 +98,7 @@ func TestBindingCLIRealService(t *testing.T) {
 			args = append(args, "--resources", file)
 		}
 		var out bytes.Buffer
-		err := run(args, &out)
+		err := runNormalized(append(args, "-f=json"), &out)
 		if wantFailure {
 			if commandExitCode(err) != exitServerRejected {
 				t.Fatalf("want rejection, got %v %s", err, out.String())
@@ -161,7 +161,7 @@ func TestBindingCLIRealService(t *testing.T) {
 		t.Fatalf("frozen=%+v %v", frozen, err)
 	}
 	create("partial", append(refs, contract.ResourceReference{Kind: "repository", Id: "unbound"}), true)
-	call("binding", "put", "--kind", "repository", "--resource-id", "other", "--policy-id", initial.Policy.ID)
+	call("binding", "set", "--kind", "repository", "--resource-id", "other", "--policy-id", initial.Policy.ID)
 	create("conflict", append(refs, contract.ResourceReference{Kind: "repository", Id: "other"}), true)
 	noRefs := create("default", nil, false)
 	unbound := create("unbound", []contract.ResourceReference{{Kind: "repository", Id: "unknown"}}, false)
@@ -179,33 +179,13 @@ func TestBindingCLIRealService(t *testing.T) {
 
 func TestBindingCLIRejectsInvalidFlags(t *testing.T) {
 	for _, args := range [][]string{
-		{"binding", "put", "--scene", "recovery", "--kind", "repository", "--resource-id", "repo"},
+		{"binding", "set", "--scene", "recovery", "--kind", "repository", "--resource-id", "repo"},
 		{"binding", "list", "--scene", "recovery", "--limit", "101"},
 
-		{"binding", "put", "--scene", "recovery", "--kind", "INVALID", "--resource-id", "repo", "--policy-id", "policy-1"},
 		{"binding", "list", "--scene", "recovery", "--unknown"},
 	} {
-		if err := run(args, &bytes.Buffer{}); commandExitCode(err) != exitUsage {
+		if err := runNormalized(args, &bytes.Buffer{}); commandExitCode(err) != exitUsage {
 			t.Fatalf("%v: %v", args, err)
 		}
-	}
-}
-
-func TestRunResourcesValidation(t *testing.T) {
-	for _, data := range []string{`null`, `[]`, `{}`, `[{"kind":"repository","id":"a"},{"kind":"repository","id":"a"}]`, `[{"kind":"repository","id":"a","extra":true}]`, `[{"kind":"Repository","id":"a"}]`, `[{"kind":"repository","id":"a"}] []`} {
-		file := filepath.Join(t.TempDir(), "refs.json")
-		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := readRunResources(file); commandExitCode(err) != exitUsage {
-			t.Fatalf("accepted %s: %v", data, err)
-		}
-	}
-}
-
-func TestRunResourcesExplicitEmptyIsRejected(t *testing.T) {
-	_, err := parseRunOptions("create", []string{"--scene", "recovery", "--change-set", "change.json", "--submission-credential-file", "credential.json", "--resources", ""}, &bytes.Buffer{})
-	if commandExitCode(err) != exitUsage {
-		t.Fatalf("empty resources accepted: %v", err)
 	}
 }

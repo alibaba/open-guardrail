@@ -337,8 +337,10 @@ func TestMCPApprovalBindingAndCredential(t *testing.T) {
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("credential mode=%v", info.Mode())
 	}
-	if _, err := readSubmissionCredential(runOptions{server: server.URL, runID: "run_1", tokenFile: file}); err != nil {
-		t.Fatal(err)
+	data, err := os.ReadFile(file)
+	var saved credentialFile
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Server != server.URL || saved.RunID != "run_1" || saved.Token != "ogrt_synthetic" {
+		t.Fatal("invalid saved credential")
 	}
 	api.allow("run_1")
 	frame := []byte(`{"jsonrpc":"2.0","id":"retry","method":"tools/call","_meta":{"trace":1},"params":{"name":"delete_file","_meta":{"progressToken":"p"},"arguments":{"path":"tmp/a.log","large":9007199254740993,"_guardrail_run_id":"run_1"}}}`)
@@ -762,7 +764,7 @@ func TestMCPProxyRealService(t *testing.T) {
 	server.Config.Handler = httpapi.New(store, httpapi.Options{Origin: "http://" + server.Listener.Addr().String(), ModelSpecs: specs, ModelRuns: runapp.New(store.Runs())})
 	server.Start()
 	defer server.Close()
-	if err := run([]string{"scene", "apply", "--server", server.URL, "--key", "db-write-guard", "--name", "db-write-guard", "--spec", "../../integrations/mcp-proxy/db-write-guard.yaml", "--publish"}, io.Discard); err != nil {
+	if err := runNormalized([]string{"scene", "create", "--server", server.URL, "--key", "db-write-guard", "--name", "db-write-guard", "--spec", "../../integrations/mcp-proxy/db-write-guard.yaml"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := loadMCPProxyConfig("../../integrations/mcp-proxy/example-policy.yaml")
@@ -788,7 +790,7 @@ func TestMCPProxyRealService(t *testing.T) {
 	if err := json.Unmarshal(data, &credential); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"run", "revision", "--server", server.URL, credential.RunID}, io.Discard); err != nil {
+	if err := runNormalized([]string{"run", "revision", "get", "--server", server.URL, credential.RunID}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := rundomain.SubmissionSnapshot{FinishRun: true, Verdict: "PASS", Summary: "Synthetic scoped mutation verified", Checks: []rundomain.CheckSnapshot{{CheckID: "sql-safety", Verdict: "PASS", Summary: "Synthetic database scope and recovery verified", Evidence: []rundomain.Observation{
@@ -803,7 +805,7 @@ func TestMCPProxyRealService(t *testing.T) {
 	if err := os.WriteFile(submissionPath, submission, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"run", "submit", "--server", server.URL, "--submission-credential-file", credentialPath, "--submission", submissionPath, credential.RunID}, io.Discard); err != nil {
+	if err := runNormalized([]string{"run", "submission", "create", "--server", server.URL, "--credential-file", credentialPath, "--file", submissionPath, credential.RunID}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	forward, reply, err = p.fromClient(ctx, mcpTestCall(2, "execute_sql", map[string]any{"query": "DELETE FROM sessions WHERE id = 42", mcpRunIDArg: credential.RunID}))

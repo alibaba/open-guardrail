@@ -25,7 +25,7 @@ func TestClient(t *testing.T) {
 		{"capabilities", "/api/v1alpha1/meta/capabilities"},
 	} {
 		var out bytes.Buffer
-		if err := run([]string{"--server", server.URL, tc.command}, &out); err != nil {
+		if err := runNormalized([]string{"-f=json", "--server", server.URL, tc.command}, &out); err != nil {
 			t.Fatal(err)
 		}
 		if out.String() != "{}\n" || paths[len(paths)-1] != tc.path {
@@ -34,7 +34,7 @@ func TestClient(t *testing.T) {
 	}
 	t.Setenv("OPEN_GUARDRAIL_TOKEN", "test-only-token")
 	var out bytes.Buffer
-	if err := run([]string{"--server", server.URL, "status"}, &out); err == nil {
+	if err := runNormalized([]string{"-f=json", "--server", server.URL, "status"}, &out); err == nil {
 		t.Fatal("token sent over HTTP")
 	}
 	if len(paths) != 3 {

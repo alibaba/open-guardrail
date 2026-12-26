@@ -2,14 +2,13 @@
 package ctlcmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"os"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 const diagnosticResponseLimit = 1 << 20
@@ -41,63 +40,45 @@ func jsonRequested(args []string) bool {
 	}
 	return false
 }
-func run(args []string, out io.Writer) error {
-	if len(args) > 0 && args[0] == "mcp-proxy" {
-		return runMCPProxy(args[1:], os.Stdin, out, os.Stderr)
-	}
-	if len(args) > 0 && args[0] == "run" {
-		return runRun(args, out)
-	}
-	if len(args) > 0 && args[0] == "audit" {
-		return runAudit(args, out)
-	}
-	if len(args) > 0 && args[0] == "binding" {
-		return runBinding(args, out)
-	}
-	if len(args) > 0 && args[0] == "scene" {
-		return runScene(args, out)
-	}
-	flags := flag.NewFlagSet("guardrailctl", flag.ContinueOnError)
-	flags.SetOutput(out)
-	flags.Usage = func() {
-		fmt.Fprintln(out, "Usage: guardrailctl [--server URL] status|version|capabilities\n       guardrailctl scene apply --help\n       guardrailctl binding list|put|delete --help\n       guardrailctl audit list|export --help\n       guardrailctl run create|get|wait|report|revision|submission|list|submit|rotate-credential --help\n       guardrailctl mcp-proxy --config POLICY.yaml [--server URL] [--run-dir DIR] -- <downstream-cmd> [args...]")
-		flags.PrintDefaults()
-	}
-	server := flags.String("server", defaultServerURL(), "OpenGuardrail service URL")
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
+
+func addDiagnostics(root *cobra.Command, transport *publicCoreTransport) {
+	workspace := &cobra.Command{Use: "workspace", RunE: func(*cobra.Command, []string) error { return usageError("usage: guardrailctl workspace list") }}
+	root.AddCommand(workspace)
+	for _, name := range []string{"status", "version", "capabilities", "workspace list"} {
+		cmd := &cobra.Command{Use: name, Args: cobra.NoArgs}
+		if name == "workspace list" {
+			cmd.Use = "list"
+			workspace.AddCommand(cmd)
+		} else {
+			root.AddCommand(cmd)
 		}
-		return usageError("invalid flags")
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+
+			client, err := newAPIClient(transport.server, transport.token, 5*time.Second, diagnosticResponseLimit, false)
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			var result response
+			switch name {
+			case "workspace list":
+				result, err = client.generated.ListWorkspacesWithResponse(ctx)
+			case "status":
+				result, err = client.generated.GetReadinessWithResponse(ctx)
+			case "version":
+				result, err = client.generated.GetVersionWithResponse(ctx)
+			case "capabilities":
+				result, err = client.generated.GetCapabilitiesWithResponse(ctx)
+			}
+			if err != nil {
+				return transportError(err, false)
+			}
+			if err = validateResponse(result, diagnosticResponseLimit, name+" request", false); err != nil {
+				return err
+			}
+			_, err = cmd.OutOrStdout().Write(result.GetBody())
+			return err
+		}
+
 	}
-	if flags.NArg() != 1 {
-		return usageError("usage: guardrailctl [--server URL] status|version|capabilities")
-	}
-	command := flags.Arg(0)
-	if command != "status" && command != "version" && command != "capabilities" {
-		return usageError("supported commands: status, version, capabilities")
-	}
-	token := os.Getenv("OPEN_GUARDRAIL_TOKEN")
-	client, err := newAPIClient(*server, token, 5*time.Second, diagnosticResponseLimit, false)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	var result response
-	switch command {
-	case "status":
-		result, err = client.generated.GetReadinessWithResponse(ctx)
-	case "version":
-		result, err = client.generated.GetVersionWithResponse(ctx)
-	case "capabilities":
-		result, err = client.generated.GetCapabilitiesWithResponse(ctx)
-	}
-	if err != nil {
-		return transportError(err, false)
-	}
-	if err = validateResponse(result, diagnosticResponseLimit, command+" request", false); err != nil {
-		return err
-	}
-	_, err = out.Write(result.GetBody())
-	return err
 }

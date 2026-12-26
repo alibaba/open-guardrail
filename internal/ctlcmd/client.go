@@ -84,15 +84,15 @@ type limitedReadCloser struct {
 	io.Closer
 }
 
-func newAPIClient(server, token string, timeout time.Duration, maxResponseBytes int64, allowLoopbackHTTP bool) (*apiClient, error) {
+func newHTTPClient(server, token string, timeout time.Duration, maxResponseBytes int64, allowLoopbackHTTP bool) (*http.Client, *url.URL, error) {
 	origin, err := parseServer(server)
 	if err != nil {
-		return nil, usageError(err.Error())
+		return nil, nil, usageError(err.Error())
 	}
 	if token != "" && origin.Scheme != "https" {
 		loopback := net.ParseIP(origin.Hostname())
 		if !allowLoopbackHTTP || loopback == nil || !loopback.IsLoopback() {
-			return nil, usageError("API tokens require HTTPS except for literal loopback addresses")
+			return nil, nil, usageError("API tokens require HTTPS except for literal loopback addresses")
 		}
 	}
 	httpClient := &http.Client{
@@ -104,6 +104,15 @@ func newAPIClient(server, token string, timeout time.Duration, maxResponseBytes 
 			base:  http.DefaultTransport,
 			limit: maxResponseBytes,
 		},
+	}
+
+	return httpClient, origin, nil
+}
+
+func newAPIClient(server, token string, timeout time.Duration, maxResponseBytes int64, allowLoopbackHTTP bool) (*apiClient, error) {
+	httpClient, origin, err := newHTTPClient(server, token, timeout, maxResponseBytes, allowLoopbackHTTP)
+	if err != nil {
+		return nil, err
 	}
 	generated, err := contract.NewClientWithResponses(origin.String(),
 		contract.WithHTTPClient(httpClient),
