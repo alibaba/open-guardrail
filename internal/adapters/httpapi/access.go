@@ -12,6 +12,7 @@ import (
 )
 
 type Options struct {
+	InstanceID               string
 	Workspaces               workspace.Repository
 	Audits                   *audit.Service
 	Logger                   *slog.Logger

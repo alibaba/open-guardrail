@@ -33,6 +33,8 @@ CLI 也接受 `OPEN_GUARDRAIL_URL` 和 `OPEN_GUARDRAIL_TOKEN`。它使用根据�
 
 每个 HTTP 响应都包含服务端生成的 `X-Trace-ID`，错误响应以 `traceId` 重复该值，便于运维关联 CLI 失败，不暴露数据库或凭据细节。
 
+`GET /readyz` 的 200 和 503 响应均携带 `X-OpenGuardrail-Service: open-guardrail`。配置实例 ID 后，响应还会携带 `X-OpenGuardrail-Instance-Id`。本地发现要求返回 200，并在 `runtime.json` 记录了实例 ID 时核对该值。若升级前启动的旧 daemon 缺少这些响应头，请使用新版程序依次执行 `guardrailctl hook daemon stop` 和 `guardrailctl hook daemon start`。
+
 ## 当前端点摘要
 
 | 端点 | 用途 |

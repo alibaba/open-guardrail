@@ -22,6 +22,7 @@ import (
 
 type Runtime struct {
 	Server       string `json:"server"`
+	InstanceID   string `json:"instanceId,omitempty"`
 	PID          int    `json:"pid"`
 	ProcessStart string `json:"processStart"`
 	Executable   string `json:"executable"`
@@ -56,6 +57,11 @@ func ValidateURL(raw string) (string, error) {
 }
 
 func Ready(ctx context.Context, server string) bool {
+	return ReadyIdentity(ctx, server, "")
+}
+
+// ReadyIdentity additionally checks the instance when the caller knows its ID.
+func ReadyIdentity(ctx context.Context, server, instanceID string) bool {
 	server, err := ValidateURL(server)
 	if err != nil {
 		return false
@@ -72,7 +78,9 @@ func Ready(ctx context.Context, server string) bool {
 		return false
 	}
 	response.Body.Close()
-	return response.StatusCode == http.StatusOK
+	return response.StatusCode == http.StatusOK &&
+		response.Header.Get("X-OpenGuardrail-Service") == "open-guardrail" &&
+		(instanceID == "" || response.Header.Get("X-OpenGuardrail-Instance-Id") == instanceID)
 }
 
 func (m *Manager) Status() (Runtime, bool, error) {
@@ -86,7 +94,10 @@ func (m *Manager) Status() (Runtime, bool, error) {
 	if _, err := ValidateURL(value.Server); err != nil {
 		return value, false, err
 	}
-	return value, Ready(context.Background(), value.Server), nil
+	if value.PID <= 0 || value.ProcessStart == "" || processStart(value.PID) != value.ProcessStart {
+		return value, false, nil
+	}
+	return value, ReadyIdentity(context.Background(), value.Server, value.InstanceID), nil
 }
 
 // Resolve never substitutes a different service for an explicitly selected URL.
@@ -108,9 +119,6 @@ func (m *Manager) Resolve(ctx context.Context, server string, explicit, start bo
 	}
 	if ready {
 		return runtime.Server, nil
-	}
-	if Ready(ctx, "http://127.0.0.1:8080") {
-		return "http://127.0.0.1:8080", nil
 	}
 	if !start {
 		return "", errors.New("local service is not ready; run guardrailctl hook daemon start")
@@ -174,7 +182,8 @@ func (m *Manager) Start(ctx context.Context, binary, dataDir string) (Runtime, e
 		}
 		// Port 0 is bound by the service itself; no probe-then-bind port race.
 		child := exec.Command(binary, "serve", "--listen", "127.0.0.1:0", "--data-dir", dataDir)
-		child.Env = serviceEnvironment()
+		instanceID := "ogd_" + id
+		child.Env = append(serviceEnvironment(), "OPEN_GUARDRAIL_INSTANCE_ID="+instanceID)
 		child.Stdout, child.Stderr = log, log
 		detach(child)
 		if err := child.Start(); err != nil {
@@ -193,8 +202,8 @@ func (m *Manager) Start(ctx context.Context, binary, dataDir string) (Runtime, e
 		defer cancel()
 		for {
 			server := readyURL(logPath)
-			if server != "" && Ready(wait, server) {
-				value = Runtime{Server: server, PID: child.Process.Pid, ProcessStart: processStart(child.Process.Pid),
+			if server != "" && ReadyIdentity(wait, server, instanceID) {
+				value = Runtime{Server: server, InstanceID: instanceID, PID: child.Process.Pid, ProcessStart: processStart(child.Process.Pid),
 					Executable: binary, DataDir: dataDir, LogFile: logPath, StartedAt: time.Now().Unix()}
 				if value.ProcessStart == "" {
 					return errors.New("cannot identify the managed service process")

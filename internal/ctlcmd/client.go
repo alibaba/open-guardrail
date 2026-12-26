@@ -15,6 +15,7 @@ import (
 
 	contract "github.com/alibaba/open-guardrail/api/openapi"
 	"github.com/alibaba/open-guardrail/internal/buildinfo"
+	"github.com/alibaba/open-guardrail/internal/localdaemon"
 	"golang.org/x/mod/semver"
 )
 
@@ -40,30 +41,23 @@ func discoverLocalServer() string {
 		return ""
 	}
 	var runtime struct {
-		URL       string `json:"url"`
-		Server    string `json:"server"`
-		ServerURL string `json:"serverUrl"`
+		URL        string `json:"url"`
+		Server     string `json:"server"`
+		ServerURL  string `json:"serverUrl"`
+		InstanceID string `json:"instanceId"`
 	}
 	if json.Unmarshal(data, &runtime) != nil {
 		return ""
 	}
 	for _, candidate := range []string{runtime.URL, runtime.Server, runtime.ServerURL} {
-		origin, err := parseServer(candidate)
-		if err != nil || origin.Scheme != "http" || origin.Path != "" {
+		if candidate == "" {
 			continue
 		}
-		ip := net.ParseIP(origin.Hostname())
-		if ip == nil || !ip.IsLoopback() {
-			continue
-		}
-		client := &http.Client{Timeout: 200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		result, err := client.Get(origin.String() + "/readyz")
-		if err != nil {
-			continue
-		}
-		result.Body.Close()
-		if result.StatusCode == http.StatusOK {
-			return origin.String()
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ready := localdaemon.ReadyIdentity(ctx, candidate, runtime.InstanceID)
+		cancel()
+		if ready {
+			return candidate
 		}
 	}
 	return ""

@@ -47,6 +47,13 @@ Every HTTP response includes a server-generated `X-Trace-ID`. Error responses
 repeat that value as `traceId` so operators can correlate a CLI failure without
 exposing database or credential details.
 
+`GET /readyz` returns `X-OpenGuardrail-Service: open-guardrail` on both 200 and
+503 responses, plus `X-OpenGuardrail-Instance-Id` when configured. Local discovery
+requires a 200 response and checks the instance ID recorded in `runtime.json`
+when present. If a daemon started before the upgrade lacks these headers,
+run `guardrailctl hook daemon stop` and then `guardrailctl hook daemon start`
+with the upgraded binaries.
+
 ## Current endpoint summary
 
 | Endpoint | Purpose |

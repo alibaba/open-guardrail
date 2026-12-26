@@ -65,6 +65,18 @@ func (c checker) StorageCapability() capability.Storage {
 	}
 	return capability.Storage{SupportLevel: capability.SupportOfficialLocal, MultiInstance: false}
 }
+
+func TestReadinessIdentity(t *testing.T) {
+	for _, id := range []string{"", "ogd_test"} {
+		w := httptest.NewRecorder()
+		New(checker{}, Options{InstanceID: id}).ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+		if w.Code != http.StatusOK || w.Header().Get("X-OpenGuardrail-Service") != "open-guardrail" ||
+			w.Header().Get("X-OpenGuardrail-Instance-Id") != id || (id == "" && w.Header().Values("X-OpenGuardrail-Instance-Id") != nil) {
+			t.Fatalf("id=%q status=%d headers=%v", id, w.Code, w.Header())
+		}
+	}
+}
+
 func TestHTTP(t *testing.T) {
 	traceIDPattern := regexp.MustCompile(`^[a-f0-9]{32}$`)
 	for _, tc := range []struct {

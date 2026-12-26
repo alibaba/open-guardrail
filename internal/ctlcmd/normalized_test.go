@@ -260,6 +260,8 @@ func TestActivateRevisionReadsCurrentRevisionWhenFlagOmitted(t *testing.T) {
 func TestLocalRuntimeDiscoveryRequiresReadyLoopback(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/readyz" {
+			w.Header().Set("X-OpenGuardrail-Service", "open-guardrail")
+			w.Header().Set("X-OpenGuardrail-Instance-Id", "ogd_actual")
 			w.WriteHeader(http.StatusOK)
 		} else {
 			w.WriteHeader(http.StatusNotFound)
@@ -273,7 +275,13 @@ func TestLocalRuntimeDiscoveryRequiresReadyLoopback(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), []byte(`{"server":"`+server.URL+`"}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), []byte(`{"server":"`+server.URL+`","instanceId":"ogd_wrong"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := discoverLocalServer(); got != "" {
+		t.Fatalf("discovered wrong instance: %s", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), []byte(`{"server":"`+server.URL+`","instanceId":"ogd_actual"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if got := defaultServerURL(); got != server.URL {

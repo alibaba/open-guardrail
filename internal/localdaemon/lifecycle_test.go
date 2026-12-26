@@ -38,6 +38,8 @@ func TestDaemonProcessHelper(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("X-OpenGuardrail-Service", "open-guardrail")
+		w.Header().Set("X-OpenGuardrail-Instance-Id", os.Getenv("OPEN_GUARDRAIL_INSTANCE_ID"))
 		w.WriteHeader(http.StatusOK)
 	})); err != nil {
 		t.Fatal(err)
@@ -67,7 +69,7 @@ func TestManagedDaemonStartReuseAndStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if started.PID <= 0 || started.ProcessStart == "" || started.Executable != binary || started.DataDir != dataDir {
+	if started.InstanceID == "" || started.PID <= 0 || started.ProcessStart == "" || started.Executable != binary || started.DataDir != dataDir {
 		t.Fatalf("incomplete managed runtime: %+v", started)
 	}
 	if recorded, ready, err := manager.Status(); err != nil || !ready || recorded != started {
@@ -78,6 +80,17 @@ func TestManagedDaemonStartReuseAndStop(t *testing.T) {
 	}
 	if _, err := manager.Start(ctx, binary, filepath.Join(manager.Dir, "other-data")); err == nil {
 		t.Fatal("start accepted a different data directory for the existing daemon")
+	}
+	mismatch := started
+	mismatch.InstanceID += "_wrong"
+	if err := WriteJSON(filepath.Join(manager.Dir, "runtime.json"), mismatch); err != nil {
+		t.Fatal(err)
+	}
+	if _, ready, err := manager.Status(); err != nil || ready {
+		t.Fatalf("wrong instance: ready=%v err=%v", ready, err)
+	}
+	if got, err := manager.Resolve(ctx, "", false, false); err == nil || got != "" {
+		t.Fatalf("resolved wrong instance: %q err=%v", got, err)
 	}
 	if err := manager.Stop(); err != nil {
 		t.Fatal(err)

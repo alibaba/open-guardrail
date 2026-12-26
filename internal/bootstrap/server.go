@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"regexp"
 	"time"
 
 	"github.com/alibaba/open-guardrail/extension/resource/httpclient"
@@ -19,10 +21,16 @@ import (
 	"github.com/alibaba/open-guardrail/internal/config"
 )
 
+var validInstanceID = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,128}$`)
+
 func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
+	instanceID := os.Getenv("OPEN_GUARDRAIL_INSTANCE_ID")
+	if instanceID != "" && !validInstanceID.MatchString(instanceID) {
+		return errors.New("invalid OPEN_GUARDRAIL_INSTANCE_ID")
+	}
 	startup, cancel := context.WithTimeout(ctx, config.StartupTimeout)
 	defer cancel()
-	options := httpapi.Options{Logger: logger, TrustedOperatorNamespace: c.TrustedOperatorNamespace}
+	options := httpapi.Options{Logger: logger, TrustedOperatorNamespace: c.TrustedOperatorNamespace, InstanceID: instanceID}
 	store, err := storage.Open(startup, c)
 	if err != nil {
 		return err

@@ -107,6 +107,10 @@ func (s *server) GetLiveness(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) GetReadiness(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-OpenGuardrail-Service", "open-guardrail")
+	if s.options.InstanceID != "" {
+		w.Header().Set("X-OpenGuardrail-Instance-Id", s.options.InstanceID)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.check.Ready(ctx); err != nil {
