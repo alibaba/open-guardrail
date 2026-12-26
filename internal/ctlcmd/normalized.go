@@ -2,15 +2,19 @@ package ctlcmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const rootHelp = `guardrailctl is the core CLI for OpenGuardrail — evidence-based action guardrails for AI agents, CI/CD, and operators.
@@ -50,114 +54,133 @@ Use "guardrailctl [command] --help" for more information about a command.
   External plugins in PATH named "guardrailctl-<name>" can be invoked as "guardrailctl <name>".`
 
 func runNormalized(args []string, out io.Writer) error {
-	if len(args) > 0 && args[0] == "mcp-proxy" {
-		return runMCPProxy(args[1:], os.Stdin, out, os.Stderr)
+	var buffer bytes.Buffer
+	transport := &publicCoreTransport{token: os.Getenv("OPEN_GUARDRAIL_TOKEN")}
+	root := publicRoot(transport, &buffer)
+	flags := root.PersistentFlags()
+	flags.StringVar(&transport.server, "server", "", "service origin")
+	flags.StringVarP(&transport.workspace, "workspace", "w", os.Getenv("GUARDRAIL_WORKSPACE"), "workspace ID")
+	flags.StringVarP(&transport.project, "project", "p", os.Getenv("GUARDRAIL_PROJECT"), "project ID")
+	format := flags.StringP("format", "f", "table", "output format: table, plain, json")
+	quiet := flags.BoolP("quiet", "q", false, "only output identifiers")
+	verbose := flags.Bool("verbose", false, "show endpoint and timings")
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd == root {
+			fmt.Fprintln(&buffer, rootHelp)
+			return
+		}
+		help(cmd, args)
+	})
+	// Accept historical single-dash long options without touching downstream arguments.
+	original := args
+	args = append([]string{}, args...)
+	if len(args) > 0 && (args[0] == "-v" || args[0] == "--version") {
+		args[0] = "version"
 	}
-	if handled, code := runPublicPlugin(args, out); handled {
-		if code != 0 {
-			return &pluginExitError{code: code}
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(arg, "=")
+		switch name {
+		case "-format", "-server", "-workspace", "-project", "-event-type", "-actor-id", "-resource-type", "-resource-id", "-from", "-to", "-limit", "-cursor", "-output":
+			args[i] = "-" + arg
+		}
+	}
+	// Only parse the prefix here. Plugins and the proxy own their remaining arguments.
+	flags.SetInterspersed(false)
+	flags.SetOutput(io.Discard)
+	if err := flags.Parse(args); err != nil && !errors.Is(err, pflag.ErrHelp) {
+		return usageError(err.Error())
+	} else if err == nil {
+		args = flags.Args()
+		if flags.ArgsLenAtDash() >= 0 {
+			return usageError("expected a command before --")
+		}
+		if len(args) > 0 {
+			tail := original[len(original)-len(args)+1:]
+			if handled, err := transport.dispatchExternal(root, args[0], tail, *format, out); handled {
+				return err
+			}
+		}
+	}
+	started := time.Now()
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if flags.Changed("server") && transport.server == "" {
+			return usageError("--server requires a URL")
+		}
+		if transport.server == "" {
+			transport.server = defaultServerURL()
+		}
+		if *format != "table" && *format != "plain" && *format != "json" {
+			return usageError("--format must be table, plain or json")
+		}
+		switch cmd.CommandPath() {
+		case "guardrailctl status", "guardrailctl version", "guardrailctl capabilities", "guardrailctl workspace list":
+			return nil
+		}
+		origin, err := parseServer(transport.server)
+		if err != nil {
+			return usageError(err.Error())
+		}
+		if origin.Path != "" {
+			return usageError("server must be an origin without a path")
 		}
 		return nil
 	}
-	format, quiet := "table", false
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--" {
-			break
-		}
-		if (args[i] == "--format" || args[i] == "-format" || args[i] == "-f") && i+1 < len(args) {
-			format = args[i+1]
-			i++
-		}
-		if strings.HasPrefix(args[i], "--format=") || strings.HasPrefix(args[i], "-format=") || strings.HasPrefix(args[i], "-f=") {
-			_, format, _ = strings.Cut(args[i], "=")
-		}
-		if args[i] == "--quiet" || args[i] == "-q" || args[i] == "--quiet=true" || args[i] == "-q=true" {
-			quiet = true
-		}
+	root.SetArgs(append([]string{}, args...))
+	err := root.Execute()
+	if *verbose {
+		fmt.Fprintf(os.Stderr, "server=%s elapsed=%s\n", transport.server, time.Since(started).Round(time.Millisecond))
 	}
-	var buffer bytes.Buffer
-	if err := runNormalizedCommand(args, &buffer); err != nil {
-		return err
+	if err != nil {
+		var commandErr *commandError
+		if errors.As(err, &commandErr) {
+			return err
+		}
+		return usageError(err.Error())
 	}
 	if bytes.Contains(buffer.Bytes(), []byte("Usage:")) && !json.Valid(buffer.Bytes()) {
-		if format == "json" {
+		if *format == "json" {
 			return json.NewEncoder(out).Encode(map[string]string{"help": strings.TrimSpace(buffer.String())})
 		}
 		_, err := io.Copy(out, &buffer)
 		return err
 	}
-	return RenderOutput(buffer.Bytes(), format, quiet, out)
+	return RenderOutput(buffer.Bytes(), *format, *quiet, out)
 }
 
 type pluginExitError struct{ code int }
 
 func (e *pluginExitError) Error() string { return "plugin exited" }
 
-func runPublicPlugin(args []string, out io.Writer) (bool, int) {
-	server, workspace, project, format := "", os.Getenv("GUARDRAIL_WORKSPACE"), os.Getenv("GUARDRAIL_PROJECT"), "table"
-	i := 0
-	for i < len(args) {
-		name := args[i]
-		switch name {
-		case "--server", "-server", "--workspace", "-workspace", "-w", "--project", "-project", "-p", "--format", "-format", "-f":
-			if i+1 >= len(args) {
-				return false, 0
-			}
-			value := args[i+1]
-			switch name {
-			case "--server", "-server":
-				server = value
-			case "--workspace", "-workspace", "-w":
-				workspace = value
-			case "--project", "-project", "-p":
-				project = value
-			case "--format", "-format", "-f":
-				format = value
-			}
-			i += 2
-		case "--quiet", "-q", "--verbose", "--quiet=true", "-q=true", "--verbose=true", "--quiet=false", "-q=false", "--verbose=false":
-			i++
-		default:
-			if flagName, value, hasValue := strings.Cut(name, "="); hasValue {
-				switch flagName {
-				case "--server", "-server":
-					server = value
-				case "--workspace", "-workspace", "-w":
-					workspace = value
-				case "--project", "-project", "-p":
-					project = value
-				case "--format", "-format", "-f":
-					format = value
-				default:
-					return false, 0
-				}
-				i++
-				continue
-			}
-			if strings.HasPrefix(name, "-") {
-				return false, 0
-			}
-			for _, core := range []string{"scene", "policy", "binding", "run", "audit", "workspace", "status", "capabilities", "version", "help", "completion", "mcp-proxy"} {
-				if name == core {
-					return false, 0
-				}
-			}
-			explicit := server != "" || os.Getenv("OPEN_GUARDRAIL_URL") != ""
-			if server == "" {
-				server = defaultServerURL()
-			}
-			explicitValue := "false"
-			if explicit {
-				explicitValue = "true"
-			}
-			return RunExternalPlugin("guardrailctl", name, args[i+1:], map[string]string{
-				"GUARDRAIL_SERVER_URL": server, "GUARDRAIL_WORKSPACE": workspace,
-				"GUARDRAIL_PROJECT": project, "GUARDRAIL_FORMAT": format,
-				"GUARDRAIL_SERVER_EXPLICIT": explicitValue,
-			}, os.Stdin, out, os.Stderr)
+func (t *publicCoreTransport) dispatchExternal(root *cobra.Command, name string, args []string, format string, out io.Writer) (bool, error) {
+	if name == "mcp-proxy" {
+		if t.server != "" {
+			args = append([]string{"--server", t.server}, args...)
 		}
+		return true, runMCPProxy(args, os.Stdin, out, os.Stderr)
 	}
-	return false, 0
+	if _, _, err := root.Find([]string{name}); err == nil || name == "help" || name == "completion" {
+		return false, nil
+	}
+	explicit := t.server != "" || os.Getenv("OPEN_GUARDRAIL_URL") != ""
+	if t.server == "" {
+		t.server = defaultServerURL()
+	}
+	handled, code := RunExternalPlugin("guardrailctl", name, args, map[string]string{
+		"GUARDRAIL_SERVER_URL": t.server, "GUARDRAIL_WORKSPACE": t.workspace,
+		"GUARDRAIL_PROJECT": t.project, "GUARDRAIL_FORMAT": format,
+		"GUARDRAIL_SERVER_EXPLICIT": strconv.FormatBool(explicit),
+	}, os.Stdin, out, os.Stderr)
+	if code != 0 {
+		return true, &pluginExitError{code: code}
+	}
+	if !handled && name == "mcp" {
+		return true, usageError("guardrailctl mcp requires the guardrailctl-mcp plugin; install it before retrying")
+	}
+	return handled, nil
 }
 
 // RenderOutput applies the shared table, plain, JSON and quiet output contract.
@@ -235,207 +258,4 @@ func extractIDs(value any) []string {
 		}
 	}
 	return nil
-}
-
-func runNormalizedCommand(args []string, out io.Writer) error {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, rootHelp)
-		return err
-	}
-	if args[0] == "--version" || args[0] == "-v" {
-		return run([]string{"version"}, out)
-	}
-	server, format, quiet, verbose := "", "table", false, false
-	workspace, project := os.Getenv("GUARDRAIL_WORKSPACE"), os.Getenv("GUARDRAIL_PROJECT")
-	remaining := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--" {
-			remaining = append(remaining, args[i:]...)
-			break
-		}
-		argName, argValue, hasEquals := strings.Cut(args[i], "=")
-		switch argName {
-		case "--server", "-server":
-			if hasEquals {
-				if argValue == "" {
-					return usageError("--server requires a URL")
-				}
-				server = argValue
-				continue
-			}
-			if i+1 >= len(args) || args[i+1] == "" {
-				return usageError("--server requires a URL")
-			}
-			i++
-			server = args[i]
-		case "--format", "-format", "-f":
-			if hasEquals {
-				format = argValue
-				continue
-			}
-			if i+1 >= len(args) {
-				return usageError("--format requires a value")
-			}
-			i++
-			format = args[i]
-		case "--workspace", "-workspace", "-w":
-			if hasEquals {
-				workspace = argValue
-				continue
-			}
-			if i+1 >= len(args) {
-				return usageError("--workspace requires an ID")
-			}
-			i++
-			workspace = args[i]
-		case "--project", "-project", "-p":
-			if hasEquals {
-				project = argValue
-				continue
-			}
-			if i+1 >= len(args) {
-				return usageError("--project requires an ID")
-			}
-			i++
-			project = args[i]
-		case "--quiet", "-q":
-			quiet = !hasEquals || argValue == "true"
-		case "--verbose":
-			verbose = !hasEquals || argValue == "true"
-		default:
-			remaining = append(remaining, args[i])
-		}
-	}
-	args = remaining
-	if format != "table" && format != "plain" && format != "json" {
-		return usageError("--format must be table, plain or json")
-	}
-	if len(args) == 0 {
-		_, err := fmt.Fprintln(out, rootHelp)
-		return err
-	}
-	if helpRequested(args) && args[0] != "scene" && args[0] != "policy" && args[0] != "binding" && args[0] != "run" && args[0] != "help" && args[0] != "completion" {
-		return printCommandHelp(args, out)
-	}
-	if server != "" && (args[0] == "status" || args[0] == "version" || args[0] == "capabilities") {
-		return run([]string{"--server", server, args[0]}, out)
-	}
-	if verbose {
-		resolved := server
-		if resolved == "" {
-			resolved = defaultServerURL()
-		}
-		started := time.Now()
-		defer func() {
-			fmt.Fprintf(os.Stderr, "server=%s elapsed=%s\n", resolved, time.Since(started).Round(time.Millisecond))
-		}()
-	}
-	for _, core := range []string{"scene", "policy", "binding", "run", "help", "completion"} {
-		if args[0] == core {
-			return runPublicCore(args, server, workspace, project, format, quiet, out)
-		}
-	}
-	if server != "" && args[0] != "workspace" {
-		args = injectServer(args, server)
-	}
-	switch args[0] {
-	case "mcp":
-		return usageError("guardrailctl mcp requires the guardrailctl-mcp plugin; install it before retrying")
-	case "mcp-proxy":
-		return runMCPProxy(args[1:], os.Stdin, out, os.Stderr)
-	case "audit":
-		return runAudit(args, out)
-	case "workspace":
-		if len(args) != 2 || args[1] != "list" {
-			return usageError("usage: guardrailctl workspace list")
-		}
-		if server == "" {
-			server = defaultServerURL()
-		}
-		client, err := newAPIClient(server, os.Getenv("OPEN_GUARDRAIL_TOKEN"), 5*time.Second, diagnosticResponseLimit, false)
-		if err != nil {
-			return err
-		}
-		response, err := client.generated.ListWorkspacesWithResponse(context.Background())
-		if err != nil {
-			return transportError(err, false)
-		}
-		if err := validateResponse(response, diagnosticResponseLimit, "workspace list request", false); err != nil {
-			return err
-		}
-		_, err = out.Write(response.Body)
-		return err
-	case "status", "version", "capabilities":
-		return run(args, out)
-	default:
-		return usageError("unknown command: " + args[0])
-	}
-}
-
-func helpRequested(args []string) bool {
-	for _, arg := range args {
-		if arg == "--help" || arg == "-h" {
-			return true
-		}
-	}
-	return false
-}
-
-func printCommandHelp(args []string, out io.Writer) error {
-	path := make([]string, 0, len(args))
-	for _, arg := range args {
-		if arg == "--help" || arg == "-h" {
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			break
-		}
-		path = append(path, arg)
-	}
-	if len(path) == 0 {
-		_, err := fmt.Fprintln(out, rootHelp)
-		return err
-	}
-	usage := "Usage: guardrailctl " + strings.Join(path, " ")
-	switch strings.Join(path, " ") {
-	case "scene":
-		usage += " list|get|create|clear-default-policy"
-	case "policy":
-		usage += " list|get|draft|revision"
-	case "binding":
-		usage += " list|set|delete"
-	case "run":
-		usage += " create|get|list|wait|submission|revision|report|credential"
-	case "run submission":
-		usage += " list|get|create"
-	case "run revision":
-		usage += " get"
-	case "run report":
-		usage += " export"
-	case "run credential":
-		usage += " rotate"
-	case "policy draft":
-		usage += " get|save|publish"
-	case "policy revision":
-		usage += " list|get|activate"
-	case "workspace":
-		usage += " list"
-	default:
-		usage += " [flags]"
-	}
-	_, err := fmt.Fprintln(out, usage+"\nUse --format json for structured output. Mutations may change server state; inspect the resource before retrying a failed request.")
-	return err
-}
-
-func injectServer(args []string, server string) []string {
-	depth := 1
-	if len(args) > 1 && args[0] != "mcp-proxy" && !strings.HasPrefix(args[1], "-") {
-		depth = 2
-	}
-	if len(args) > 2 && (args[1] == "submission" || args[1] == "revision" || args[1] == "report" || args[1] == "credential" || args[1] == "draft" || args[1] == "mcp") {
-		depth = 3
-	}
-	result := append([]string{}, args[:depth]...)
-	result = append(result, "--server", server)
-	return append(result, args[depth:]...)
 }

@@ -11,24 +11,6 @@ import (
 	"testing"
 )
 
-func TestInjectServerPreservesCommandArguments(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{"mcp-proxy", []string{"mcp-proxy", "--config", "policy.yaml"}, []string{"mcp-proxy", "--server", "http://127.0.0.1:8080", "--config", "policy.yaml"}},
-		{"audit list", []string{"audit", "list", "--limit", "20"}, []string{"audit", "list", "--server", "http://127.0.0.1:8080", "--limit", "20"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := injectServer(tc.args, "http://127.0.0.1:8080")
-			if strings.Join(got, "\x00") != strings.Join(tc.want, "\x00") {
-				t.Fatalf("injectServer(%q) = %q, want %q", tc.args, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestNormalizedCommandsUseAtomicEndpoints(t *testing.T) {
 	yaml := "apiVersion: guardrail.open/v1alpha1\nkind: GuardrailSpec\n# "
 	yaml += strings.Repeat("x", (1<<20)-len(yaml))
@@ -302,5 +284,39 @@ func TestLocalRuntimeDiscoveryRequiresReadyLoopback(t *testing.T) {
 	}
 	if got := defaultServerURL(); got != "http://127.0.0.1:8080" {
 		t.Fatalf("untrusted runtime=%s", got)
+	}
+}
+
+func TestPublicUtilityContracts(t *testing.T) {
+	t.Setenv("OPEN_GUARDRAIL_TOKEN", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{\"ready\":true}\n"))
+	}))
+	defer server.Close()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "-server", server.URL, "-format=json"}, "{\"ready\":true}\n"},
+		{[]string{"--server=" + server.URL, "version", "-f", "plain"}, "{\n  \"ready\": true\n}\n"},
+		{[]string{"-f=table", "capabilities", "--server", server.URL}, "ready  true\n"},
+	} {
+		var out bytes.Buffer
+		if err := runNormalized(tc.args, &out); err != nil || out.String() != tc.want {
+			t.Fatalf("%v: output %q err %v", tc.args, out.String(), err)
+		}
+	}
+	for _, args := range [][]string{{}, {"--help"}, {"-f", "json", "audit", "list", "--help"}, {"workspace", "list", "--help", "--format=json"}} {
+		var out bytes.Buffer
+		if err := runNormalized(args, &out); err != nil || !strings.Contains(out.String(), "Usage:") || jsonRequested(args) != json.Valid(out.Bytes()) {
+			t.Fatalf("%v: output %q err %v", args, out.String(), err)
+		}
+	}
+	t.Setenv("OPEN_GUARDRAIL_URL", server.URL)
+	for _, args := range [][]string{{"audit", "list", "--actor-id="}, {"audit", "list", "--limit", "101"}, {"workspace"}, {"status", "--server="}, {"status", "--format", "xml"}} {
+		if err := runNormalized(args, &bytes.Buffer{}); commandExitCode(err) != exitUsage {
+			t.Fatalf("%v: %v", args, err)
+		}
 	}
 }

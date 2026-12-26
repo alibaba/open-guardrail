@@ -30,9 +30,9 @@ func TestPluginDistinguishesExplicitAndDiscoveredServer(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("OPEN_GUARDRAIL_URL", test.env)
 			var output bytes.Buffer
-			handled, code := runPublicPlugin(test.args, &output)
-			if !handled || code != 0 || output.String() != test.want {
-				t.Fatalf("handled=%v code=%d explicit=%q want=%q", handled, code, output.String(), test.want)
+			err := runNormalized(test.args, &output)
+			if err != nil || output.String() != test.want {
+				t.Fatalf("err=%v explicit=%q want=%q", err, output.String(), test.want)
 			}
 		})
 	}

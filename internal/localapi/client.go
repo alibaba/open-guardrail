@@ -19,7 +19,6 @@ import (
 
 type Client struct {
 	Server string
-	api    *contract.ClientWithResponses
 	base   *ctlcmd.PluginClient
 }
 
@@ -32,7 +31,7 @@ func New(ctx context.Context, server string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{Server: server, api: base.API(), base: base}, nil
+	return &Client{Server: server, base: base}, nil
 }
 
 // SceneSpec contains only the inputs to local Policy synchronization.
@@ -79,7 +78,7 @@ func (c *Client) syncScene(ctx context.Context, source SceneSpec, update bool, p
 
 func (c *Client) ensureScene(ctx context.Context, source SceneSpec, synchronize bool, previousID string) (contract.PolicyRevision, error) {
 	sceneKey := source.Key
-	scene, err := c.api.GetSceneModelWithResponse(ctx, sceneKey)
+	scene, err := c.base.API().GetSceneModelWithResponse(ctx, sceneKey)
 	if err != nil {
 		return contract.PolicyRevision{}, errors.New("cannot read Scene")
 	}
@@ -96,7 +95,7 @@ func (c *Client) ensureScene(ctx context.Context, source SceneSpec, synchronize 
 		}
 		return revision, nil
 	}
-	created, err := c.api.InitializeSceneWithResponse(ctx, sceneKey,
+	created, err := c.base.API().InitializeSceneWithResponse(ctx, sceneKey,
 		&contract.InitializeSceneParams{XGuardrailCSRF: "1", IdempotencyKey: "pack-init-" + localdaemon.Digest([]byte(sceneKey))},
 		contract.InitializeSceneJSONRequestBody{Name: source.Name, DefaultPolicyName: "default", Yaml: source.YAML})
 	if err != nil {
@@ -112,7 +111,7 @@ func (c *Client) ensureScene(ctx context.Context, source SceneSpec, synchronize 
 
 func (c *Client) CurrentRevision(ctx context.Context, sceneKey string) (contract.PolicyRevision, error) {
 	var empty contract.PolicyRevision
-	scene, err := c.api.GetSceneModelWithResponse(ctx, sceneKey)
+	scene, err := c.base.API().GetSceneModelWithResponse(ctx, sceneKey)
 	if err != nil {
 		return empty, errors.New("cannot read pack Scene")
 	}
@@ -127,7 +126,7 @@ func (c *Client) activeRevision(ctx context.Context, sceneKey string, scene *con
 	if scene.JSON200 == nil || scene.JSON200.Key != sceneKey || scene.JSON200.DefaultPolicyId == nil {
 		return empty, errors.New("pack Scene has no default Policy")
 	}
-	policy, err := c.api.GetPolicyWithResponse(ctx, *scene.JSON200.DefaultPolicyId)
+	policy, err := c.base.API().GetPolicyWithResponse(ctx, *scene.JSON200.DefaultPolicyId)
 	if err != nil {
 		return empty, errors.New("cannot read pack Policy")
 	}
@@ -137,7 +136,7 @@ func (c *Client) activeRevision(ctx context.Context, sceneKey string, scene *con
 	if policy.JSON200 == nil || policy.JSON200.ActiveRevisionId == nil {
 		return empty, errors.New("pack Policy has no active Revision")
 	}
-	revision, err := c.api.GetPolicyRevisionWithResponse(ctx, *policy.JSON200.ActiveRevisionId)
+	revision, err := c.base.API().GetPolicyRevisionWithResponse(ctx, *policy.JSON200.ActiveRevisionId)
 	if err != nil {
 		return empty, errors.New("cannot read active pack Revision")
 	}
@@ -165,7 +164,7 @@ func (c *Client) CreateRun(ctx context.Context, scene string, change any, refere
 	if len(references) > 0 {
 		body.References = &references
 	}
-	created, err := c.api.CreatePolicyRunWithResponse(ctx, &contract.CreatePolicyRunParams{IdempotencyKey: id}, body)
+	created, err := c.base.API().CreatePolicyRunWithResponse(ctx, &contract.CreatePolicyRunParams{IdempotencyKey: id}, body)
 	if err != nil {
 		return empty, "", fmt.Errorf("Run creation outcome is unknown (operation %s); inspect server state before retrying", id)
 	}
@@ -180,7 +179,7 @@ func (c *Client) CreateRun(ctx context.Context, scene string, change any, refere
 }
 
 func (c *Client) Run(ctx context.Context, id string) (contract.PolicyRun, error) {
-	value, err := c.api.GetPolicyRunWithResponse(ctx, id)
+	value, err := c.base.API().GetPolicyRunWithResponse(ctx, id)
 	if err != nil {
 		return contract.PolicyRun{}, errors.New("cannot read authoritative Run")
 	}
@@ -206,7 +205,7 @@ func (c *Client) Submit(ctx context.Context, runID, token string, snapshot domai
 	if err != nil {
 		return err
 	}
-	result, err := c.api.SubmitSnapshotWithResponse(ctx, runID,
+	result, err := c.base.API().SubmitSnapshotWithResponse(ctx, runID,
 		&contract.SubmitSnapshotParams{IdempotencyKey: operation}, body,
 		func(_ context.Context, request *http.Request) error {
 			request.Header.Set("Authorization", "Bearer "+token)
@@ -225,7 +224,7 @@ func (c *Client) publishProjectSpec(ctx context.Context, source SceneSpec, previ
 	if err != nil {
 		return empty, err
 	}
-	published, err := c.api.PublishPolicyRevisionWithResponse(ctx, previous.PolicyId, &contract.PublishPolicyRevisionParams{XGuardrailCSRF: "1", IdempotencyKey: operation}, contract.PublishPolicyRevisionRequest{Yaml: source.YAML})
+	published, err := c.base.API().PublishPolicyRevisionWithResponse(ctx, previous.PolicyId, &contract.PublishPolicyRevisionParams{XGuardrailCSRF: "1", IdempotencyKey: operation}, contract.PublishPolicyRevisionRequest{Yaml: source.YAML})
 	if err != nil {
 		return empty, errors.New("project Spec publication outcome is unknown; inspect the Policy before retrying")
 	}
@@ -235,7 +234,7 @@ func (c *Client) publishProjectSpec(ctx context.Context, source SceneSpec, previ
 	if published.JSON201 == nil || published.JSON201.PolicyId != previous.PolicyId || published.JSON201.Digest == nil || *published.JSON201.Digest != source.Digest {
 		return empty, errors.New("published project Spec identity mismatch")
 	}
-	activated, err := c.api.ActivatePolicyRevisionWithResponse(ctx, previous.PolicyId, &contract.ActivatePolicyRevisionParams{XGuardrailCSRF: "1"}, contract.ActivatePolicyRevisionRequest{PolicyRevisionId: published.JSON201.Id, ExpectedActiveRevisionId: &previous.Id})
+	activated, err := c.base.API().ActivatePolicyRevisionWithResponse(ctx, previous.PolicyId, &contract.ActivatePolicyRevisionParams{XGuardrailCSRF: "1"}, contract.ActivatePolicyRevisionRequest{PolicyRevisionId: published.JSON201.Id, ExpectedActiveRevisionId: &previous.Id})
 	if err != nil {
 		return empty, errors.New("project Spec activation outcome is unknown; inspect the active Revision before retrying")
 	}

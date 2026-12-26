@@ -73,7 +73,7 @@ func TestAuditAndReportCLIRealService(t *testing.T) {
 	call := func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := run(args, &out); err != nil {
+		if err := runNormalized(append(args, "-f=json"), &out); err != nil {
 			t.Fatalf("%v: %v", args[:2], err)
 		}
 		return out.String()
@@ -99,7 +99,7 @@ func TestAuditAndReportCLIRealService(t *testing.T) {
 		t.Fatal("export permissions or redaction failed")
 	}
 	var out bytes.Buffer
-	if err = run(append(exportArgs, "--output", file), &out); err == nil {
+	if err = runNormalized(append(exportArgs, "--output", file), &out); err == nil {
 		t.Fatal("export overwrote existing file")
 	}
 	after, _ := os.ReadFile(file)
@@ -110,7 +110,7 @@ func TestAuditAndReportCLIRealService(t *testing.T) {
 	if err = json.Unmarshal([]byte(call(append(exportArgs, "--cursor", *page.NextCursor)...)), &older); err != nil || len(older.Items) != 1 || older.NextCursor != nil {
 		t.Fatalf("older=%+v %v", older, err)
 	}
-	reportRaw := call("run", "report", "--server", server.URL, current.ID)
+	reportRaw := call("run", "report", "export", "--server", server.URL, current.ID)
 	var report runapp.Report
 	if err = json.Unmarshal([]byte(reportRaw), &report); err != nil || report.Run.ID != current.ID || report.FinalSubmission == nil || strings.Join(report.Reasons, ",") != "CHECK_BLOCKED" || report.Revision.ID != initial.Revision.ID {
 		t.Fatalf("report=%+v err=%v", report, err)

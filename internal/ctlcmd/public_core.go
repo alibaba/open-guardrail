@@ -6,33 +6,19 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
-// runPublicCore supplies public transport and output to the same command tree
-// used by the internal CLI. The surrounding public parser retains diagnostics,
-// workspace discovery, audit and plugin dispatch.
-func runPublicCore(args []string, server, workspace, project, _ string, _ bool, out io.Writer) error {
-	if server == "" {
-		server = defaultServerURL()
-	}
-	origin, err := parseServer(server)
-	if err != nil {
-		return usageError(err.Error())
-	}
-	if origin.Path != "" {
-		return usageError("server must be an origin without a path")
-	}
-	transport := &publicCoreTransport{server: server, workspace: workspace, project: project, token: os.Getenv("OPEN_GUARDRAIL_TOKEN"), client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+func publicRoot(transport *publicCoreTransport, out io.Writer) *cobra.Command {
 	root := NewRootCmd(RootOptions{
 		Name:    "guardrailctl",
 		Request: transport.request,
@@ -53,7 +39,7 @@ func runPublicCore(args []string, server, workspace, project, _ string, _ bool, 
 		Usage:                   usageError,
 		Rejected:                func(message string) error { return &commandError{kind: exitServerRejected, message: message} },
 		InternalError:           internalError,
-		Server:                  func() string { return server },
+		Server:                  func() string { return transport.server },
 		Stdout:                  out,
 		SetOperationID:          func(value string) { transport.operationID = value },
 		IncludeReportExport:     true,
@@ -65,21 +51,14 @@ func runPublicCore(args []string, server, workspace, project, _ string, _ bool, 
 	})
 	root.SetOut(out)
 	root.SetErr(io.Discard)
-	root.SetArgs(args)
-	if err := root.Execute(); err != nil {
-		var commandErr *commandError
-		if errors.As(err, &commandErr) {
-			return err
-		}
-		return usageError(err.Error())
-	}
-	return nil
+	addDiagnostics(root, transport)
+	addAudit(root, transport)
+	return root
 }
 
 type publicCoreTransport struct {
 	server, workspace, project, token, operationID string
 	compatible                                     bool
-	client                                         *http.Client
 	retryAfter                                     time.Duration
 }
 
@@ -99,7 +78,7 @@ func CoreResponseLimit(method, endpoint string) int64 {
 			return SpecResponseLimit
 		}
 	}
-	return 2 << 20
+	return runResponseLimit
 }
 
 func (c *publicCoreTransport) request(ctx context.Context, method, path string, body any, scope bool, submissionToken string) (json.RawMessage, error) {
@@ -165,16 +144,14 @@ func (c *publicCoreTransport) request(ctx context.Context, method, path string, 
 	if submissionToken != "" {
 		token = submissionToken
 	}
+	client, _, err := newHTTPClient(c.server, token, 15*time.Second, limit, true)
+	if err != nil {
+		return nil, err
+	}
 	if token != "" {
-		if _, err := newAPIClient(c.server, token, 15*time.Second, limit, true); err != nil {
-			return nil, err
-		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	if c.client == nil {
-		c.client = &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	}
-	resp, err := c.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, transportError(err, method != http.MethodGet)
 	}
@@ -184,7 +161,7 @@ func (c *publicCoreTransport) request(ctx context.Context, method, path string, 
 			c.retryAfter = time.Duration(seconds) * time.Second
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, transportError(err, method != http.MethodGet)
 	}
