@@ -99,6 +99,87 @@ func TestCursorSetupPlanAndUninstallPreservesOtherEntries(t *testing.T) {
 	}
 }
 
+func TestCursorSetupIsIdempotentVerifiesCurrentSetupAndUninstallPreservesEdits(t *testing.T) {
+	home, repo, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := os.WriteFile(filepath.Join(bin, "guardrailctl-hook"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(repo, ".cursor", "hooks.json")
+	if _, err := Setup(repo, "project", "cursor", false); err != nil {
+		t.Fatal(err)
+	}
+	value, _, err := readConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value["version"] != float64(1) {
+		t.Fatalf("fresh Cursor hooks.json must declare version 1: %v", value["version"])
+	}
+	stateHome, err := localdaemon.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := currentSetup(stateHome, config, "cursor"); err != nil {
+		t.Fatalf("currentSetup must verify installed Cursor hook: %v", err)
+	}
+	hooks, _, err := hookGroups(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := cursorEntries(hooks)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected 1 Cursor entry after initial setup: %v %v", entries, err)
+	}
+	hooks["beforeShellExecution"] = append([]any{map[string]any{"command": "user-owned-hook"}}, entries...)
+	hooks["afterFileEdit"] = []any{map[string]any{"command": "format.sh"}}
+	value["hooks"] = hooks
+	value["userEditAfterInstallation"] = "keep this newer edit"
+	if err := localdaemon.WriteJSON(config, value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Setup(repo, "project", "cursor", false); err != nil {
+		t.Fatal(err)
+	}
+	value, _, err = readConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks, _, err = hookGroups(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err = cursorEntries(hooks)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("idempotent Cursor setup duplicated or dropped hooks: %v %v", entries, err)
+	}
+	if _, err := currentSetup(stateHome, config, "cursor"); err != nil {
+		t.Fatalf("currentSetup failed after idempotent Cursor setup: %v", err)
+	}
+	if err := Uninstall(repo, "project", "cursor", false); err != nil {
+		t.Fatal(err)
+	}
+	value, _, err = readConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value["version"] != float64(1) || value["userEditAfterInstallation"] != "keep this newer edit" {
+		t.Fatalf("uninstall lost version or intervening edits: %v", value)
+	}
+	hooks, _, err = hookGroups(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err = cursorEntries(hooks)
+	if err != nil || len(entries) != 1 || entries[0].(map[string]any)["command"] != "user-owned-hook" {
+		t.Fatalf("uninstall did not preserve user Cursor hook: %v %v", entries, err)
+	}
+	if _, ok := hooks["afterFileEdit"]; !ok {
+		t.Fatalf("uninstall removed unrelated Cursor event: %v", hooks)
+	}
+}
+
 func TestDryRunAndProbeExecutionCannotClaimHostVerified(t *testing.T) {
 	home, repo := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -141,7 +222,7 @@ func TestUninstallMissingConfigRemovesOnlySetupRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, client := range []string{"claude-code", "codex", "cline"} {
+	for _, client := range []string{"claude-code", "codex", "cline", "cursor"} {
 		config, err := configPath(repo, "project", client)
 		if err != nil {
 			t.Fatal(err)

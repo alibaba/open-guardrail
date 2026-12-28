@@ -14,9 +14,10 @@ guardrailctl-hook setup --repo . --agent all --dry-run   # show the plan first
 guardrailctl-hook uninstall --repo . --agent cursor
 ```
 
-`--agent` accepts `claude-code`, `codex`, `cursor` or `all`; `all` means
-Claude Code and Codex only, so Cursor stays opt-in via `--agent cursor` and
-existing setups keep their configuration. `--scope user`
+`--agent` accepts `claude-code`, `codex`, `cline`, `cursor` or `all`; `all`
+means Claude Code and Codex only, so Cline and Cursor stay opt-in via
+`--agent cline` / `--agent cursor` and existing setups keep their
+configuration. `--scope user`
 writes the user-level configuration instead of the project one. Setup edits only
 this integration's own handler and preserves unrelated hooks.
 
@@ -30,19 +31,21 @@ alone does not enable it (Codex asks in `/hooks`; Cursor loads
 | --- | --- | --- |
 | Claude Code | `.claude/settings.json` | `PreToolUse` |
 | Codex CLI | `.codex/hooks.json` (`$CODEX_HOME/hooks.json` for user scope) | `PreToolUse` |
+| Cline CLI | `.cline/hooks/PreToolUse.sh` (see [Cline CLI hooks](cline-cli.md)) | `PreToolUse` |
 | Cursor | `.cursor/hooks.json` | `beforeShellExecution` |
 
 ### Cursor specifics
 
-The Cursor entry matches shell commands starting with `git`, so other commands
-pass through with no HTTP overhead, and it sets `failClosed: true`: a crash, a
+The Cursor entry configures `"matcher": "git"` so non-Git shell commands pass
+through with no HTTP overhead, and sets `failClosed: true`: a crash, a
 timeout or invalid output blocks the command instead of letting it run. A block
 exits with status 2, which Cursor treats like `permission: deny`. Cursor delivers
 `{ "command", "cwd", "sandbox" }` on stdin; the checker reads the command and the
 working directory from it.
 
 Scope: direct `hook add` Git rules registered with `--agent cursor` are
-enforced for Cursor events (for example a `git push` rule). Built-in
+enforced for Cursor events (for example a `git push` rule); non-Git direct
+rules are not matched while `"matcher": "git"` is configured. Built-in
 ScenarioPack hook triggers such as `ocr-push-gate` declare only the
 `claude-code` and `codex` clients today, so pack-based Git gates do not run
 for Cursor events yet.
@@ -50,7 +53,7 @@ for Cursor events yet.
 ## Troubleshooting
 
 ```sh
-guardrailctl-hook doctor --repo .     # service, packs, client configuration
+guardrailctl-hook doctor --repo . --agent cursor   # service, packs, Cursor configuration
 guardrailctl-hook check --command 'git push origin main' --client cursor
 ```
 

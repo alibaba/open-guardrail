@@ -296,6 +296,9 @@ func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 			if err != nil {
 				return err
 			}
+			if _, exists := value["version"]; !exists {
+				value["version"] = 1
+			}
 			hooks["beforeShellExecution"] = append(entries, cursorEntry)
 			value["hooks"] = hooks
 		} else {
@@ -428,16 +431,23 @@ func currentSetup(home, config, client string) (SetupRecord, error) {
 	if err != nil {
 		return record, err
 	}
-	_, groups, err := hookGroups(value)
+	hooks, groups, err := hookGroups(value)
 	if err != nil {
 		return record, err
 	}
-	for _, raw := range groups {
-		group, ok := raw.(map[string]any)
+	items := groups
+	if client == "cursor" {
+		items, err = cursorEntries(hooks)
+		if err != nil {
+			return record, err
+		}
+	}
+	for _, raw := range items {
+		item, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		data, _ := json.Marshal(group)
+		data, _ := json.Marshal(item)
 		if localdaemon.Digest(data) == record.ConfigDigest && record.Client == client {
 			return record, nil
 		}
