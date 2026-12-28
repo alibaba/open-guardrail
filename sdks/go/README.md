@@ -20,6 +20,25 @@ They are generated from the canonical [OpenAPI](../../api/openapi/openapi.yaml),
 without importing server storage, adapters, CLI or its toolchain. Regenerate from
 repository root with `make generate`; `make check-generated` checks both models.
 
+## Preview the effective policy
+
+Use `Client.ResolvePolicy` to find the current resource binding or Scene default
+without creating a Run. This needs a server with `POST /runtime/v1alpha1/policies:resolve`.
+
+```go
+preview, err := client.ResolvePolicy(ctx, openapi.ResolvePolicyRequest{
+    SceneKey: "deploy",
+    Resources: &[]openapi.ResourceReference{{Kind: "application", Id: "7"}},
+}, nil)
+if err != nil {
+    return err
+}
+fmt.Println("Policy enabled:", preview.Enabled)
+```
+
+An unbound resource with no Scene default returns `Enabled: false`. The result
+is for display or planning only. Use a fresh action check before execution.
+
 ## Assess and check a Run
 
 For gateways that need the service to choose/reuse the current assessment,
