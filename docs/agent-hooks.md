@@ -14,7 +14,9 @@ guardrailctl-hook setup --repo . --agent all --dry-run   # show the plan first
 guardrailctl-hook uninstall --repo . --agent cursor
 ```
 
-`--agent` accepts `claude-code`, `codex`, `cursor` or `all`; `--scope user`
+`--agent` accepts `claude-code`, `codex`, `cursor` or `all`; `all` means
+Claude Code and Codex only, so Cursor stays opt-in via `--agent cursor` and
+existing setups keep their configuration. `--scope user`
 writes the user-level configuration instead of the project one. Setup edits only
 this integration's own handler and preserves unrelated hooks.
 
@@ -38,6 +40,12 @@ timeout or invalid output blocks the command instead of letting it run. A block
 exits with status 2, which Cursor treats like `permission: deny`. Cursor delivers
 `{ "command", "cwd", "sandbox" }` on stdin; the checker reads the command and the
 working directory from it.
+
+Scope: direct `hook add` Git rules registered with `--agent cursor` are
+enforced for Cursor events (for example a `git push` rule). Built-in
+ScenarioPack hook triggers such as `ocr-push-gate` declare only the
+`claude-code` and `codex` clients today, so pack-based Git gates do not run
+for Cursor events yet.
 
 ## Troubleshooting
 
