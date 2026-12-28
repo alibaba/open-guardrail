@@ -39,10 +39,11 @@ func TestResolveWithoutDaemonDoesNotProbeDefaultPort(t *testing.T) {
 func TestStatusRejectsStaleProcess(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-OpenGuardrail-Service", "open-guardrail")
+		w.Header().Set("X-OpenGuardrail-Instance-Id", "one")
 	}))
 	defer server.Close()
-	manager := &Manager{Dir: t.TempDir()}
-	value := Runtime{Server: server.URL, PID: os.Getpid(), ProcessStart: "stale"}
+	manager := &Manager{Dir: t.TempDir(), lookupStart: func(int) string { return "new" }}
+	value := Runtime{Server: server.URL, InstanceID: "one", PID: os.Getpid(), ProcessStart: "stale"}
 	if err := WriteJSON(filepath.Join(manager.Dir, "runtime.json"), value); err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -32,7 +33,8 @@ type Runtime struct {
 }
 
 type Manager struct {
-	Dir string
+	Dir         string
+	lookupStart func(int) string
 }
 
 func New() (*Manager, error) {
@@ -83,21 +85,69 @@ func ReadyIdentity(ctx context.Context, server, instanceID string) bool {
 		(instanceID == "" || response.Header.Get("X-OpenGuardrail-Instance-Id") == instanceID)
 }
 
-func (m *Manager) Status() (Runtime, bool, error) {
+type processState int
+
+const (
+	processUnknown processState = iota
+	processMatches
+	processGone
+)
+
+// A failed lookup (including a ps timeout) does not prove the original process exited.
+func (m *Manager) processState(r Runtime) processState {
+	if r.PID <= 0 {
+		return processGone
+	}
+	lookup := m.lookupStart
+	if lookup == nil {
+		lookup = processStart
+	}
+	start := lookup(r.PID)
+	if start == "" {
+		p, err := os.FindProcess(r.PID)
+		if err == nil {
+			defer p.Release()
+			err = p.Signal(syscall.Signal(0))
+		}
+		if errors.Is(err, os.ErrProcessDone) {
+			return processGone
+		}
+		return processUnknown
+	}
+	// Linux /proc and ps use different identity formats. A fallback is not PID reuse.
+	if r.ProcessStart == "" || strings.HasPrefix(start, "proc:") != strings.HasPrefix(r.ProcessStart, "proc:") {
+		return processUnknown
+	}
+	if start != r.ProcessStart {
+		return processGone
+	}
+	return processMatches
+}
+
+func (m *Manager) inspect() (Runtime, processState, error) {
 	var value Runtime
 	if err := ReadJSON(filepath.Join(m.Dir, "runtime.json"), &value); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return value, false, nil
+			return value, processGone, nil
 		}
-		return value, false, err
+		return value, processUnknown, err
 	}
 	if _, err := ValidateURL(value.Server); err != nil {
-		return value, false, err
+		return value, processUnknown, err
 	}
-	if value.PID <= 0 || value.ProcessStart == "" || processStart(value.PID) != value.ProcessStart {
-		return value, false, nil
+	return value, m.processState(value), nil
+}
+
+func (r Runtime) ready(state processState) bool {
+	if state == processGone || r.ProcessStart == "" || (state == processUnknown && r.InstanceID == "") {
+		return false
 	}
-	return value, ReadyIdentity(context.Background(), value.Server, value.InstanceID), nil
+	return ReadyIdentity(context.Background(), r.Server, r.InstanceID)
+}
+
+func (m *Manager) Status() (Runtime, bool, error) {
+	value, state, err := m.inspect()
+	return value, err == nil && value.ready(state), err
 }
 
 // Resolve never substitutes a different service for an explicitly selected URL.
@@ -130,18 +180,21 @@ func (m *Manager) Resolve(ctx context.Context, server string, explicit, start bo
 func (m *Manager) Start(ctx context.Context, binary, dataDir string) (Runtime, error) {
 	var value Runtime
 	err := WithLock(filepath.Join(m.Dir, "daemon.lock"), func() error {
-		current, ready, err := m.Status()
+		current, state, err := m.inspect()
 		if err != nil {
 			return err
 		}
-		if ready {
+		if current.ready(state) {
 			if dataDir != "" && filepath.Clean(dataDir) != current.DataDir {
 				return errors.New("a managed service already uses a different data directory")
 			}
 			value = current
 			return nil
 		}
-		if current.PID > 0 && current.ProcessStart != "" && processStart(current.PID) == current.ProcessStart {
+		if state == processUnknown {
+			return fmt.Errorf("cannot verify managed process identity; inspect %s and retry", filepath.Join(m.Dir, "runtime.json"))
+		}
+		if state == processMatches {
 			return errors.New("managed service is still running but not ready; inspect its log or stop it before restarting")
 		}
 		if binary == "" {
@@ -278,7 +331,7 @@ func pruneDaemonLogs(dir string, limit int, protected ...string) error {
 
 func (m *Manager) Stop() error {
 	return WithLock(filepath.Join(m.Dir, "daemon.lock"), func() error {
-		runtime, _, err := m.Status()
+		runtime, state, err := m.inspect()
 		if err != nil {
 			return err
 		}
@@ -286,8 +339,8 @@ func (m *Manager) Stop() error {
 			return nil
 		}
 		// Never signal a PID that has been recycled for a different process.
-		if runtime.ProcessStart == "" || processStart(runtime.PID) != runtime.ProcessStart {
-			return errors.New("managed process identity no longer matches; refusing to signal the PID")
+		if state != processMatches {
+			return fmt.Errorf("cannot confirm managed process identity; refusing to signal the PID; inspect %s", filepath.Join(m.Dir, "runtime.json"))
 		}
 		process, err := os.FindProcess(runtime.PID)
 		if err != nil {
@@ -298,7 +351,7 @@ func (m *Manager) Stop() error {
 			return err
 		}
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
-			if processStart(runtime.PID) != runtime.ProcessStart {
+			if m.processState(runtime) == processGone {
 				return os.Remove(filepath.Join(m.Dir, "runtime.json"))
 			}
 			time.Sleep(100 * time.Millisecond)
