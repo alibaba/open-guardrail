@@ -229,6 +229,8 @@ class RecoveryGateTest(unittest.TestCase):
             ("FINISHED", "BLOCKED", "DENY", 4102444800, False),
             ("FINISHED", "UNKNOWN", "DENY", 4102444800, False),
             ("FINISHED", "PASS", "ALLOW", 1, False),
+            *(("FINISHED", "PASS", "ALLOW", value, False)
+              for value in (4102444800.0, "4102444800", True, None)),
         ):
             with self.subTest(result=result, expires=expires):
                 with tempfile.TemporaryDirectory() as root:

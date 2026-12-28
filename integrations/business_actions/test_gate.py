@@ -1,6 +1,7 @@
 """Business-action gate contracts; no server or external provider is called."""
 
 import json
+from pathlib import Path
 import subprocess
 import unittest
 from unittest import mock
@@ -19,11 +20,10 @@ class BusinessActionGateTest(unittest.TestCase):
                     "decision": "ALLOW", "decisionExpiresAt": 2000}
         self.execute = mock.Mock(return_value={"providerId": "message-42"})
 
-    def invoke(self, run=None, side_effect=None):
+    def invoke(self, side_effect=None):
         def read_run(argv, **kwargs):
-            # The CLI defaults to a human-readable table.
-            output = json.dumps(self.run if run is None else run) if argv[1:3] == ["--format", "json"] else "id  run_test\n"
-            return subprocess.CompletedProcess(argv, 0, output, "")
+            self.assertEqual(json.loads(Path(argv[-1]).read_text()), self.payload)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(self.run), "")
 
         with mock.patch.object(gate.subprocess, "run", side_effect=side_effect or read_run) as command:
             with mock.patch.object(gate.time, "time", return_value=1000):
@@ -51,26 +51,15 @@ class BusinessActionGateTest(unittest.TestCase):
         self.execute.assert_called_once_with(self.payload)
         self.assertIsNot(self.execute.call_args.args[0], self.payload)
         command.assert_called_once_with(
-            ["guardrailctl", "--format", "json", "run", "get", "--server", "https://guardrail.example.test", "run_test"],
-            capture_output=True, text=True, encoding="utf-8", check=True, timeout=30,
+            ["guardrailctl", "--format", "json", "run", "verify", "run_test", "--server",
+             "https://guardrail.example.test", "--scene", "outbound-comms", "--change-set-file", mock.ANY],
+            capture_output=True, encoding="utf-8", check=True, timeout=30,
         )
+        self.assertFalse(Path(command.call_args.args[0][-1]).exists())
 
-    def test_changed_recipients_body_amount_or_identity_are_denied(self):
-        for key, value in (("id", "run_other"), ("sceneKey", "refund-check"),
-                           ("changeSet", {"tool": "send_email", "arguments": {"to": "other@example.test"}}),
-                           ("changeSet", {"tool": "send_email", "arguments": {"body": "Refund promised"}}),
-                           ("changeSet", {"tool": "refund", "arguments": {"amountMinor": 99999}})):
-            with self.subTest(key=key, value=value):
-                with self.assertRaises(gate.GateDenied):
-                    self.invoke({**self.run, key: value})
-        self.execute.assert_not_called()
-
-    def test_open_rejected_expired_and_malformed_runs_are_denied(self):
-        for run in ([self.run], None, {}, {**self.run, "status": "OPEN"},
-                    {**self.run, "status": "EXPIRED"}, {**self.run, "decision": "DENY"},
-                    {**self.run, "result": "UNKNOWN"}, {**self.run, "result": "BLOCKED"},
-                    *({**self.run, "decisionExpiresAt": value}
-                      for value in (None, "2000", True, 999, 1000, float("inf"), float("nan")))):
+    def test_malformed_or_stale_verify_output_is_denied(self):
+        for run in ([self.run], None, {}, *({**self.run, "decisionExpiresAt": value}
+                                            for value in (None, "2000", True, 999, 1000, 2000.0))):
             with self.subTest(run=run):
                 response = subprocess.CompletedProcess([], 0, json.dumps(run), "")
                 with mock.patch.object(gate.subprocess, "run", return_value=response):
@@ -82,7 +71,7 @@ class BusinessActionGateTest(unittest.TestCase):
 
     def test_unavailable_or_invalid_cli_does_not_execute(self):
         for error in (OSError("missing CLI"), subprocess.TimeoutExpired("guardrailctl", 30),
-                      subprocess.CalledProcessError(1, "guardrailctl")):
+                      subprocess.CalledProcessError(5, "guardrailctl")):
             with self.subTest(error=error):
                 with self.assertRaises(gate.GateDenied):
                     self.invoke(side_effect=error)
@@ -108,12 +97,6 @@ class BusinessActionGateTest(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             self.invoke()
         self.execute.assert_called_once()
-
-    def test_json_boolean_cannot_match_numeric_amount(self):
-        self.payload = {"amountMinor": 1}
-        with self.assertRaises(gate.GateDenied):
-            self.invoke({**self.run, "changeSet": {"amountMinor": True}})
-        self.execute.assert_not_called()
 
     def test_payload_is_frozen_before_reading_the_run(self):
         original = json.loads(json.dumps(self.payload))

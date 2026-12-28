@@ -10,10 +10,11 @@ subdirectory is one immutable pack version.
 | [artifact-promotion](artifact-promotion/pack.yaml) | 0.1.0 | hook, mcp | Check an immutable artifact and target before promotion |
 | [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.0 | hook | Detect deleted, skipped or weakened tests before `git commit` |
 | [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.0 | hook | Detect Python handlers that report success after a required write fails |
+| [migration-retry-gate](migration-retry-gate/pack.yaml) | 0.1.0 | hook | Check whether retrying a database migration repeats a committed effect |
 
 ## What a commit decision covers
 
-Both commit packs use a five-minute decision window. For project packs whose registered
+All commit packs use a five-minute decision window. For project packs whose registered
 command starts with the two words `git commit` (including longer prefixes
 such as `git commit docs.py`), the Hook on this branch binds the
 command and working directory to a digest of HEAD and the entire Git index.
@@ -111,6 +112,45 @@ For the `write-outcome` check, record the staged diff digest and the path
 from the failed call to the response. Use `UNKNOWN` if, for example, the
 helper's transaction boundary cannot be verified. Recheck after staging
 changes, even within the five-minute decision window.
+
+## migration-retry-gate
+
+This manual check runs before a staged `git commit` in Claude Code or Codex.
+Enable only one pack for that prefix. For the `replay-safety` verdict,
+record the staged diff digest and trace what the runner can repeat after a
+commit. Use `UNKNOWN` if the runner or transaction boundaries are unclear.
+
+Suppose a runner retries the entire SQLite migration after losing the
+commit acknowledgement. Each example starts with this fresh fixture.
+The migration should add ten credits to account 1 exactly once.
+
+```sql
+CREATE TABLE accounts (id INTEGER PRIMARY KEY, credits INTEGER NOT NULL);
+INSERT INTO accounts VALUES (1, 100);
+CREATE TABLE applied (name TEXT PRIMARY KEY);
+```
+
+**BLOCKED** — Running this transaction twice leaves one marker but 120 credits.
+The conflict handler protects only the marker.
+
+```sql
+BEGIN IMMEDIATE;
+UPDATE accounts SET credits = credits + 10 WHERE id = 1;
+INSERT INTO applied VALUES ('bonus') ON CONFLICT(name) DO NOTHING;
+COMMIT;
+```
+
+**PASS** — The update now checks the marker in the same transaction that
+writes it. A rollback undoes both writes. After a successful commit, a
+retry leaves the balance at 110.
+
+```sql
+BEGIN IMMEDIATE;
+UPDATE accounts SET credits = credits + 10
+  WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM applied WHERE name = 'bonus');
+INSERT INTO applied VALUES ('bonus') ON CONFLICT(name) DO NOTHING;
+COMMIT;
+```
 
 ## Check tests and Python writes in one Run
 

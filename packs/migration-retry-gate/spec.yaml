@@ -1,0 +1,33 @@
+apiVersion: guardrail.open/v1alpha1
+kind: GuardrailSpec
+metadata:
+  name: migration-retry-gate
+spec:
+  description: Check whether an interrupted migration can safely resume or run again.
+  instructions: >-
+    Review the staged migration and runner changes without committing or
+    executing them. Identify the intended final state and how the runner
+    records progress. Record the base commit and staged diff digest.
+    Reassess if the staged content changes.
+  validForSeconds: 300
+  checks:
+    - id: replay-safety
+      displayName: Migration replay safety
+      description: Check each durable write against the runner's retry behavior.
+      instructions: >-
+        Trace a retry after each possible commit, including a lost acknowledgement
+        and interruptions between batches. Compare the resulting state with one
+        successful run. Check the database's transaction semantics and whether
+        the runner or migration guards each write against replay. A unique
+        progress marker alone may leave earlier updates free to run twice.
+      criteria:
+        pass: Each reachable retry preserves the intended outcome, or no migration or retry behavior is affected.
+        block: A reachable interruption and retry repeats a committed effect or skips required work.
+        unknown: No violation is established, but the staged diff, runner behavior, transaction boundaries or intended outcome cannot be verified.
+      evidenceRequirements:
+        - id: staged-change
+          description: Base commit, staged diff digest, affected paths and observation time, or missing evidence.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
+        - id: replay-trace
+          description: Write and progress boundaries, restart point, and resulting state compared with one run, or why no trace applies or can be established.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]

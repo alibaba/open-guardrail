@@ -1,6 +1,7 @@
 package ctlcmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/alibaba/open-guardrail/internal/adapters/security"
 	runapp "github.com/alibaba/open-guardrail/internal/application/run"
 	"github.com/alibaba/open-guardrail/internal/domain/resource"
+	rundomain "github.com/alibaba/open-guardrail/internal/domain/run"
 	specdomain "github.com/alibaba/open-guardrail/internal/domain/spec"
 	"github.com/spf13/cobra"
 )
@@ -334,6 +336,7 @@ func (c *coreCLI) addBindingCommands() {
 func (c *coreCLI) addRunCommands() {
 	run := &cobra.Command{Use: "run", Short: "Create, inspect, wait and submit evaluation Runs"}
 	c.get(run, "get <runId>", "/runtime/v1alpha1/runs/{}", 1)
+	c.addRunVerify(run)
 	c.addRunList(run)
 	c.addRunCreate(run)
 	c.addRunWait(run)
@@ -486,6 +489,60 @@ func (c *coreCLI) addRunList(run *cobra.Command) {
 	list.Flags().StringVar(&cursor, "cursor", "", "page cursor")
 	list.Flags().IntVar(&limit, "limit", 20, "page size")
 	run.AddCommand(list)
+}
+
+func (c *coreCLI) addRunVerify(run *cobra.Command) {
+	var scene, file, businessID string
+	verify := &cobra.Command{Use: "verify <runId>", Short: "Verify a current ALLOW for an exact change", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if !validRunResourceID.MatchString(args[0]) || scene == "" || file == "" {
+			return c.opts.Usage("a valid Run ID, --scene and --change-set-file are required")
+		}
+		if strings.TrimSpace(scene) != scene {
+			return c.opts.Usage("--scene cannot have leading or trailing whitespace")
+		}
+		if cmd.Flags().Changed("business-id") && !runapp.ValidBusinessID(businessID) {
+			return c.opts.Usage("invalid --business-id")
+		}
+		data, err := c.opts.ReadFile(file, rundomain.MaxChangeSetBytes)
+		if err != nil {
+			return err
+		}
+		// Run canonicalization uses UseNumber and rejects duplicate keys.
+		expected, _, err := rundomain.Canonicalize(data)
+		if err != nil {
+			return c.opts.Rejected("expected changeSet must be a single JSON object")
+		}
+		raw, err := c.opts.Request(cmd.Context(), "GET", "/runtime/v1alpha1/runs/"+segment(args[0]), nil, true, "")
+		if err != nil {
+			return err
+		}
+		var value struct {
+			ID                string          `json:"id"`
+			SceneKey          string          `json:"sceneKey"`
+			BusinessID        string          `json:"businessId"`
+			ChangeSet         json.RawMessage `json:"changeSet"`
+			Status            string          `json:"status"`
+			Result            string          `json:"result"`
+			Decision          string          `json:"decision"`
+			DecisionExpiresAt int64           `json:"decisionExpiresAt"`
+		}
+		if json.Unmarshal(raw, &value) != nil || value.ID != args[0] || value.SceneKey != scene ||
+			(businessID != "" && value.BusinessID != businessID) {
+			return c.opts.Rejected("invalid or mismatched Run")
+		}
+		actual, _, err := rundomain.Canonicalize(value.ChangeSet)
+		if err != nil || !bytes.Equal(actual, expected) {
+			return c.opts.Rejected("Run changeSet does not match")
+		}
+		if value.Status != "FINISHED" || value.Result != "PASS" || value.Decision != "ALLOW" || value.DecisionExpiresAt <= time.Now().Unix() {
+			return c.opts.Rejected("Run does not have a current ALLOW")
+		}
+		return c.opts.Emit(raw)
+	}}
+	verify.Flags().StringVar(&scene, "scene", "", "expected Scene key")
+	verify.Flags().StringVar(&file, "change-set-file", "", "expected changeSet JSON file")
+	verify.Flags().StringVar(&businessID, "business-id", "", "expected business ID")
+	run.AddCommand(verify)
 }
 
 func (c *coreCLI) addRunCreate(run *cobra.Command) {

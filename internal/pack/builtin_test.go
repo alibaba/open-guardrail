@@ -98,6 +98,7 @@ func TestBuiltinCommitTemplates(t *testing.T) {
 	for _, tc := range []struct{ name, check string }{
 		{"test-integrity-gate", "test-integrity"},
 		{"python-write-failure-gate", "write-outcome"},
+		{"migration-retry-gate", "replay-safety"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sub, err := fs.Sub(builtin.Files, tc.name)
