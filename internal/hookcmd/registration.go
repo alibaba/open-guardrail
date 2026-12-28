@@ -67,7 +67,7 @@ func readRegistry(path string) (commandRegistry, error) {
 	if reg.Version != 1 || reg.Rules == nil {
 		return reg, errors.New("invalid command registry")
 	}
-	validAgents := []string{"all", "claude-code", "codex", "cline"}
+	validAgents := []string{"all", "claude-code", "codex", "cline", "cursor"}
 	for _, r := range reg.Rules {
 		if !spec.ValidName(r.Name) || !pack.ValidPrefix(r.Prefix) || !slices.Contains(validAgents, r.Agent) {
 			return reg, errors.New("invalid command registration")

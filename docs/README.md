@@ -15,6 +15,7 @@ Start with [Getting started](getting-started.md) to run the first-batch check wi
 | Evaluate a Run | [CLI walkthrough](run-walkthrough.md), [Runs and submissions](runs.md), [resource bindings](../examples/resource-bindings/README.md) |
 | Integrate an application or Agent | [Go SDK](../sdks/go/README.md), [API](api.md), [OpenAPI contract](../api/openapi/openapi.yaml), [CLI](../cmd/guardrailctl/README.md), [CheckAction](action-checks.md), [local ScenarioPacks](scenario-packs.md), [Cline CLI hooks](cline-cli.md), [pi / DSH plugins](../integrations/agent-plugins/README.md), [Kubernetes live-state ops](../integrations/k8s_ops/README.md), [integration examples](../integrations/README.md) |
 | Try an Agent workflow | [Recovery Agent demo](../examples/agent-demo/README.md) |
+| Gate a coding agent's shell commands | [Agent hooks](agent-hooks.md) |
 
 ## Develop and contribute
 

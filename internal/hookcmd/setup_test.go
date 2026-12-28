@@ -60,6 +60,45 @@ func TestSetupIsIdempotentAndUninstallPreservesInterveningEdits(t *testing.T) {
 	}
 }
 
+// The install path needs an executable named guardrailctl-hook on PATH,
+// which Windows cannot fake in a temp dir (no exec bit, PATHEXT lookup), so
+// the write path is covered by Linux CI. Here: the dry-run plan targets the
+// Cursor config, and a real uninstall removes only our entry.
+func TestCursorSetupPlanAndUninstallPreservesOtherEntries(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	records, err := Setup(repo, "project", "cursor", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(repo, ".cursor", "hooks.json")
+	if len(records) != 1 || records[0].Config != config || records[0].Client != "cursor" {
+		t.Fatalf("cursor setup plan wrong: %v", records)
+	}
+	if _, err := os.Stat(config); !os.IsNotExist(err) {
+		t.Fatal("dry-run wrote cursor configuration")
+	}
+	// Real writes go through localdaemon.WithLock, which is macOS/Linux
+	// only, so exercise the Cursor entry helpers directly here.
+	entries := []any{
+		map[string]any{"command": "user-owned-hook"},
+		map[string]any{"command": "guardrail-entry", "failClosed": true},
+	}
+	hooks := map[string]any{"beforeShellExecution": entries,
+		"afterFileEdit": []any{map[string]any{"command": "format.sh"}}}
+	read, err := cursorEntries(hooks)
+	if err != nil || len(read) != 2 {
+		t.Fatalf("cursor entries not read: %v %v", read, err)
+	}
+	kept, err := removeCursorCommand(read, "guardrail-entry")
+	if err != nil || len(kept) != 1 || kept[0].(map[string]any)["command"] != "user-owned-hook" {
+		t.Fatalf("cursor entry removal wrong: %v %v", kept, err)
+	}
+	if _, err := cursorEntries(map[string]any{"beforeShellExecution": "not-a-list"}); err == nil {
+		t.Fatal("malformed beforeShellExecution must be rejected")
+	}
+}
+
 func TestDryRunAndProbeExecutionCannotClaimHostVerified(t *testing.T) {
 	home, repo := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)

@@ -32,6 +32,14 @@
       "trustTier": "declarative",
       "description": "Require structured evidence of how Python handlers report required write failures (manual attestation)",
       "source": "builtin:python-write-failure-gate"
+    },
+    {
+      "name": "migration-retry-gate",
+      "version": "0.1.0",
+      "channels": ["hook"],
+      "trustTier": "declarative",
+      "description": "Check whether retrying a database migration repeats a committed effect",
+      "source": "builtin:migration-retry-gate"
     }
   ]
 }

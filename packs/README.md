@@ -10,6 +10,7 @@ subdirectory is one immutable pack version.
 | [artifact-promotion](artifact-promotion/pack.yaml) | 0.1.1 | hook, mcp | manual (attestation) | Require evidence identifying the immutable artifact and promotion target |
 | [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about deleted, skipped or weakened tests before `git commit` |
 | [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about Python handlers that may report success after a required write fails |
+| [migration-retry-gate](migration-retry-gate/pack.yaml) | 0.1.0 | hook | manual (attestation) | Check whether retrying a database migration repeats a committed effect |
 
 ## Evaluator trust boundary
 
@@ -18,7 +19,7 @@ evaluator in a separate process and submits its findings directly. The Hook
 never exposes the Run's submission credential to the intercepted coding agent.
 
 **Manual attestation (`artifact-promotion`, `test-integrity-gate`,
-`python-write-failure-gate`).** These packs require structured evidence and
+`python-write-failure-gate`, `migration-retry-gate`).** These packs require structured evidence and
 record it with the Run for audit. An operator, their agent or an external
 orchestrator can submit observations from a release checklist, for example.
 When the intercepted agent supplies its own verdict and evidence, the record
@@ -28,7 +29,7 @@ evaluator for the action you need to check.
 
 ## What a commit decision covers
 
-Both commit packs use a five-minute decision window. For project packs whose registered
+All commit packs use a five-minute decision window. For project packs whose registered
 command starts with the two words `git commit` (including longer prefixes
 such as `git commit docs.py`), the Hook on this branch binds the
 command and working directory to a digest of HEAD and the entire Git index.
@@ -126,6 +127,45 @@ For the `write-outcome` check, record the staged diff digest and the path
 from the failed call to the response. Use `UNKNOWN` if, for example, the
 helper's transaction boundary cannot be verified. Recheck after staging
 changes, even within the five-minute decision window.
+
+## migration-retry-gate
+
+This manual check runs before a staged `git commit` in Claude Code or Codex.
+Enable only one pack for that prefix. For the `replay-safety` verdict,
+record the staged diff digest and trace what the runner can repeat after a
+commit. Use `UNKNOWN` if the runner or transaction boundaries are unclear.
+
+Suppose a runner retries the entire SQLite migration after losing the
+commit acknowledgement. Each example starts with this fresh fixture.
+The migration should add ten credits to account 1 exactly once.
+
+```sql
+CREATE TABLE accounts (id INTEGER PRIMARY KEY, credits INTEGER NOT NULL);
+INSERT INTO accounts VALUES (1, 100);
+CREATE TABLE applied (name TEXT PRIMARY KEY);
+```
+
+**BLOCKED** — Running this transaction twice leaves one marker but 120 credits.
+The conflict handler protects only the marker.
+
+```sql
+BEGIN IMMEDIATE;
+UPDATE accounts SET credits = credits + 10 WHERE id = 1;
+INSERT INTO applied VALUES ('bonus') ON CONFLICT(name) DO NOTHING;
+COMMIT;
+```
+
+**PASS** — The update now checks the marker in the same transaction that
+writes it. A rollback undoes both writes. After a successful commit, a
+retry leaves the balance at 110.
+
+```sql
+BEGIN IMMEDIATE;
+UPDATE accounts SET credits = credits + 10
+  WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM applied WHERE name = 'bonus');
+INSERT INTO applied VALUES ('bonus') ON CONFLICT(name) DO NOTHING;
+COMMIT;
+```
 
 ## Check tests and Python writes in one Run
 

@@ -1,7 +1,9 @@
 """Execution-side gate for scaling down a single Deployment."""
 
 import json
+from pathlib import Path
 import subprocess
+import tempfile
 import time
 
 
@@ -45,20 +47,20 @@ def scale_down_with_run(cli, server, run_id, change_set, read_scale, scale):
         raise GateDenied("An explicit CLI, server and Run ID are required")
     change = _freeze(change_set)
     try:
-        response = subprocess.run(
-            [cli, "--format", "json", "run", "get", "--server", server, run_id],
-            capture_output=True, encoding="utf-8", check=True, timeout=30,
-        )
-        run = json.loads(response.stdout)
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "change.json"
+            file.write_text(json.dumps(change), encoding="utf-8")
+            response = subprocess.run(
+                [cli, "--format", "json", "run", "verify", run_id, "--server", server,
+                 "--scene", "k8s-ops-guard", "--change-set-file", str(file)],
+                capture_output=True, encoding="utf-8", check=True, timeout=30,
+            )
+            run = json.loads(response.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
-        raise GateDenied("The authoritative Run could not be read") from None
+        raise GateDenied("The authoritative Run could not be verified") from None
 
-    if not (isinstance(run, dict) and run.get("id") == run_id
-            and run.get("sceneKey") == "k8s-ops-guard"
-            and run.get("status") == "FINISHED" and run.get("result") == "PASS"
-            and run.get("decision") == "ALLOW" and _matches(run.get("changeSet"), change)):
-        raise GateDenied("The Run does not authorize this exact scale-down")
-    expires = run.get("decisionExpiresAt")
+    # The decision must still be fresh after the CLI returns.
+    expires = run.get("decisionExpiresAt") if isinstance(run, dict) else None
     if type(expires) is not int or expires <= time.time():
         raise GateDenied("A current decision is required")
 
