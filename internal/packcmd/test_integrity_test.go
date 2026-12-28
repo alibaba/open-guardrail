@@ -18,7 +18,7 @@ import (
 )
 
 func TestCommitPackApprovalFollowsStagedContent(t *testing.T) {
-	for _, name := range []string{"test-integrity-gate", "python-write-failure-gate"} {
+	for _, name := range []string{"test-integrity-gate", "python-write-failure-gate", "migration-retry-gate"} {
 		t.Run(name, func(t *testing.T) {
 			checkCommitPackApproval(t, name, "claude-code", false)
 		})
