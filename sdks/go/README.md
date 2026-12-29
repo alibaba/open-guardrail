@@ -37,8 +37,12 @@ if err != nil {
 fmt.Println("Policy enabled:", preview.Enabled)
 ```
 
-An unbound resource with no Scene default returns `Enabled: false`. The result
-is for display or planning only. Use a fresh action check before execution.
+An unbound resource with no Scene default returns `Enabled: false`. An enabled
+preview includes both Policy and Revision IDs. A Scene default has no
+`Selection`. The SDK returns an error for inconsistent replies, including
+disabled previews carrying Policy data or unknown enforcement and selection
+enum values. Use the preview for display or planning only. Run a fresh action
+check before execution.
 
 ## Assess and check a Run
 

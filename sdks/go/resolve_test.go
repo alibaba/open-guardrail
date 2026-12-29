@@ -87,3 +87,45 @@ func TestResolvePolicyErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestResolvePolicyResponseInvariants(t *testing.T) {
+	const enabled = `"enabled":true,"policyId":"pol","policyRevisionId":"rev"`
+	for _, tc := range []struct {
+		name   string
+		fields string
+		valid  bool
+	}{
+		{"unbound", `"enabled":false`, true},
+		{"scene default", enabled, true},
+		{"active binding", enabled + `,"enforcement":"ENFORCE","selection":{"source":"binding","revisionMode":"active"}`, true},
+		{"pinned binding", enabled + `,"enforcement":"AUDIT","selection":{"source":"binding","revisionMode":"pinned","revisionStatus":"PUBLISHED"}`, true},
+		{"revision", enabled + `,"selection":{"source":"revision","revisionStatus":"DRAFT"}`, true},
+		{"disabled with policy", `"enabled":false,"policyId":"pol"`, false},
+		{"disabled with revision", `"enabled":false,"policyRevisionId":"rev"`, false},
+		{"disabled with selection", `"enabled":false,"selection":{"source":"binding"}`, false},
+		{"disabled with enforcement", `"enabled":false,"enforcement":"AUDIT"`, false},
+		{"missing policy", `"enabled":true,"policyRevisionId":"rev"`, false},
+		{"missing revision", `"enabled":true,"policyId":"pol"`, false},
+		{"blank policy", `"enabled":true,"policyId":"  ","policyRevisionId":"rev"`, false},
+		{"empty revision", `"enabled":true,"policyId":"pol","policyRevisionId":""`, false},
+		{"unknown enforcement", enabled + `,"enforcement":"OTHER"`, false},
+		{"missing source", enabled + `,"selection":{}`, false},
+		{"unknown source", enabled + `,"selection":{"source":"other"}`, false},
+		{"unknown mode", enabled + `,"selection":{"source":"binding","revisionMode":"other"}`, false},
+		{"unknown status", enabled + `,"selection":{"source":"revision","revisionStatus":"other"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hc := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return jsonResp(http.StatusOK, json.RawMessage("{"+tc.fields+"}")), nil
+			})}
+			c, err := guardrail.NewClient("https://guardrail.test", guardrail.WithHTTPClient(hc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := c.ResolvePolicy(context.Background(), openapi.ResolvePolicyRequest{SceneKey: "deploy"}, nil)
+			if (err == nil) != tc.valid || (out != nil) != tc.valid {
+				t.Fatalf("ResolvePolicy returned %+v, %v, want valid=%t", out, err, tc.valid)
+			}
+		})
+	}
+}

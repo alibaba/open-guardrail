@@ -314,6 +314,11 @@ spec:
 	if initRes.Scene.Key != "sdk-go-scene" || initRes.Scene.DefaultPolicyId != nil {
 		t.Fatalf("expected a Scene without a fallback: %+v", initRes.Scene)
 	}
+	checkout := openapi.ResourceReference{Kind: "service", Id: "checkout"}
+	lookup := openapi.ResolvePolicyRequest{SceneKey: initRes.Scene.Key, Resources: &[]openapi.ResourceReference{checkout}}
+	if preview, err := client.ResolvePolicy(ctx, lookup, nil); err != nil || preview.Enabled {
+		t.Fatalf("ResolvePolicy without a binding or default: %+v %v", preview, err)
+	}
 	set := openapi.SetDefaultPolicyRequest{PolicyId: &initRes.Policy.Id}
 	clearDefault := openapi.SetDefaultPolicyRequest{ExpectedDefaultPolicyId: &initRes.Policy.Id}
 	for _, req := range []openapi.SetDefaultPolicyRequest{set, clearDefault, set} {
@@ -345,13 +350,35 @@ spec:
 	}); err != nil {
 		t.Fatalf("ActivatePolicyRevision: %v", err)
 	}
-	if _, err := client.PutBinding(ctx, "sdk-go-scene", "service", "checkout", openapi.PutBindingRequest{
-		PolicyId: initRes.Policy.Id,
+	enforce := openapi.ENFORCE
+	if _, err := client.PutBinding(ctx, lookup.SceneKey, checkout.Kind, checkout.Id, openapi.PutBindingRequest{
+		PolicyId: initRes.Policy.Id, Enforcement: &enforce,
 	}, nil); err != nil {
 		t.Fatalf("PutBinding: %v", err)
 	}
-	if err := client.DeleteBinding(ctx, "sdk-go-scene", "service", "checkout"); err != nil {
+	resolve := func(want openapi.Enforcement) *openapi.PolicyResolveResponse {
+		t.Helper()
+		preview, err := client.ResolvePolicy(ctx, lookup, nil)
+		if err != nil || !preview.Enabled || preview.Enforcement == nil || *preview.Enforcement != want ||
+			preview.PolicyId == nil || *preview.PolicyId != initRes.Policy.Id ||
+			preview.PolicyRevisionId == nil || *preview.PolicyRevisionId != rev2.Id {
+			t.Fatalf("ResolvePolicy expected %s on the active revision: %+v %v", want, preview, err)
+		}
+		return preview
+	}
+	sel := resolve(openapi.ENFORCE).Selection
+	if sel == nil || sel.Source != openapi.Binding || sel.RevisionMode == nil || *sel.RevisionMode != openapi.Active ||
+		sel.Resources == nil || len(*sel.Resources) != 1 || (*sel.Resources)[0] != checkout {
+		t.Fatalf("unexpected binding selection: %+v", sel)
+	}
+	if err := client.DeleteBinding(ctx, lookup.SceneKey, checkout.Kind, checkout.Id); err != nil {
 		t.Fatalf("DeleteBinding: %v", err)
+	}
+	if sel := resolve(openapi.AUDIT).Selection; sel != nil {
+		t.Fatalf("Scene default returned a selection: %+v", sel)
+	}
+	if page, err := client.ListRuns(ctx, &guardrail.ListRunsFilter{SceneKey: lookup.SceneKey}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("expected no Runs after policy lookup: %+v %v", page, err)
 	}
 
 	// 3) ALLOW flow with credential rotation + intermediate + final submission

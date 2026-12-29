@@ -17,7 +17,9 @@
   `POST /runtime/v1alpha1/policies:resolve` (and
   `/runtime/v1alpha1/workspaces/{workspaceId}/policies:resolve`), exposed in
   the Go SDK as `ResolvePolicy`, `ResolvePolicyRequest`, and
-  `PolicyResolveResponse`. During read-only policy resolution,
+  `PolicyResolveResponse`. The SDK rejects inconsistent responses, including
+  enabled previews missing a Policy or Revision ID and disabled previews with
+  Policy data. During read-only policy resolution,
   `resource.ChangeSetRequest` sets `readOnly: true` (omitted on Run creation
   and `actions:check`).
 
