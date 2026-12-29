@@ -1,0 +1,23 @@
+apiVersion: guardrail.open/v1alpha1
+kind: ScenarioPack
+metadata:
+  name: moderation-fallback-gate
+  version: 0.1.0
+  description: Require structured evidence that content-safety and moderation error paths do not silently fail open
+  author: alibaba/open-guardrail
+  channels: [hook]
+trust:
+  tier: declarative
+scene:
+  key: moderation-fallback-gate
+  name: Moderation fail-open checks
+  specFile: spec.yaml
+trigger:
+  hook:
+    clients: [claude-code, codex]
+    matchCommand: git commit
+evaluator:
+  type: manual
+userFiles:
+  - source: spec.yaml
+    target: .guardrail/specs/moderation-fallback-gate.yaml

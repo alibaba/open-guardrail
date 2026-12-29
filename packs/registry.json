@@ -40,6 +40,14 @@
       "trustTier": "declarative",
       "description": "Check whether retrying a database migration repeats a committed effect",
       "source": "builtin:migration-retry-gate"
+    },
+    {
+      "name": "moderation-fallback-gate",
+      "version": "0.1.0",
+      "channels": ["hook"],
+      "trustTier": "declarative",
+      "description": "Require structured evidence that content-safety and moderation error paths do not silently fail open",
+      "source": "builtin:moderation-fallback-gate"
     }
   ]
 }

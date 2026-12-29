@@ -11,6 +11,7 @@ subdirectory is one immutable pack version.
 | [test-integrity-gate](test-integrity-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about deleted, skipped or weakened tests before `git commit` |
 | [python-write-failure-gate](python-write-failure-gate/pack.yaml) | 0.1.1 | hook | manual (attestation) | Require evidence about Python handlers that may report success after a required write fails |
 | [migration-retry-gate](migration-retry-gate/pack.yaml) | 0.1.0 | hook | manual (attestation) | Check whether retrying a database migration repeats a committed effect |
+| [moderation-fallback-gate](moderation-fallback-gate/pack.yaml) | 0.1.0 | hook | manual (attestation) | Require structured evidence that content-safety and moderation error paths do not silently fail open |
 
 ## Evaluator trust boundary
 
@@ -19,7 +20,8 @@ evaluator in a separate process and submits its findings directly. The Hook
 never exposes the Run's submission credential to the intercepted coding agent.
 
 **Manual attestation (`artifact-promotion`, `test-integrity-gate`,
-`python-write-failure-gate`, `migration-retry-gate`).** These packs require structured evidence and
+`python-write-failure-gate`, `migration-retry-gate`,
+`moderation-fallback-gate`).** These packs require structured evidence and
 record it with the Run for audit. An operator, their agent or an external
 orchestrator can submit observations from a release checklist, for example.
 When the intercepted agent supplies its own verdict and evidence, the record
@@ -165,6 +167,44 @@ UPDATE accounts SET credits = credits + 10
   WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM applied WHERE name = 'bonus');
 INSERT INTO applied VALUES ('bonus') ON CONFLICT(name) DO NOTHING;
 COMMIT;
+```
+
+## moderation-fallback-gate
+
+This manual check runs before a staged `git commit` in Claude Code or Codex.
+Enable only one pack for that prefix. For the `moderation-fail-closed`
+verdict, record the staged diff digest and trace how API errors, rate limits,
+or timeouts in moderation checks affect the caller-visible decision. Use
+`UNKNOWN` if the classifier contract or fallback behavior cannot be verified.
+
+**BLOCKED** — An upstream moderation timeout or HTTP error is logged and the
+handler silently returns `True` (fail-open), letting unverified text through.
+
+```python
+import logging
+
+
+def is_safe_comment(text, client):
+    try:
+        return client.check(text).allowed
+    except (TimeoutError, OSError):
+        logging.warning("moderation check failed, allowing by default")
+        return True
+```
+
+**PASS** — On upstream failure, the handler either fails closed (`False`) or
+delegates to an explicit secondary check rather than defaulting to `True`.
+
+```python
+import logging
+
+
+def is_safe_comment(text, primary_client, secondary_check):
+    try:
+        return primary_client.check(text).allowed
+    except (TimeoutError, OSError):
+        logging.warning("primary moderation check failed, running secondary check")
+        return secondary_check(text)
 ```
 
 ## Check tests and Python writes in one Run

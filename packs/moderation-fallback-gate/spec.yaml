@@ -1,0 +1,38 @@
+apiVersion: guardrail.open/v1alpha1
+kind: GuardrailSpec
+metadata:
+  name: moderation-fallback-gate
+spec:
+  description: Check that moderation and content-safety error paths do not silently fail open.
+  instructions: >-
+    Review the staged diff and the moderation or content-safety request
+    paths it affects without creating or amending the commit. Identify
+    every external or local safety classifier call, its error/timeout
+    handlers, and the verdict returned to callers when classification fails.
+    Record the base commit and staged diff digest. Reassess if the staged
+    content changes.
+  validForSeconds: 300
+  checks:
+    - id: moderation-fail-closed
+      displayName: Moderation fail-closed
+      description: Detect content-safety or moderation error handlers that allow unverified content through by default.
+      instructions: >-
+        Trace each error, timeout, rate-limit, or unavailable-service path
+        from the moderation check to the decision returned to the caller.
+        Confirm that a failed check either propagates an error, denies/holds
+        the content (fail-closed), or delegates to an explicit secondary
+        safety check rather than returning an unconditional allow verdict.
+        Logging a warning or metric does not turn a fail-open default into
+        a safe fallback. If the safety contract or caller behavior cannot be
+        determined from the staged diff and surrounding code, report UNKNOWN.
+      criteria:
+        pass: Every affected moderation error or timeout path fails closed, surfaces an error, or invokes a verified secondary check, or the staged change affects no moderation path.
+        block: At least one affected moderation error or timeout handler silently returns an allow/pass verdict on failure without a secondary safety check.
+        unknown: No violation is established, but the staged diff, moderation contract, error handler, or fallback path cannot be verified.
+      evidenceRequirements:
+        - id: staged-change
+          description: Base commit, staged diff digest, affected paths and observation time, or gaps in that evidence.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
+        - id: fallback-path
+          description: Moderation check location, error/timeout handler behavior, and caller-visible decision, or why no moderation path is affected or verifiable.
+          appliesToVerdicts: [PASS, BLOCKED, UNKNOWN]
