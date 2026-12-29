@@ -23,7 +23,8 @@ repository root with `make generate`; `make check-generated` checks both models.
 ## Preview the effective policy
 
 Use `Client.ResolvePolicy` to find the current resource binding or Scene default
-without creating a Run. This needs a server with `POST /runtime/v1alpha1/policies:resolve`.
+without creating a Run. This example uses the SDK on `main` and requires a server
+with `POST /runtime/v1alpha1/policies:resolve`. SDK v0.2.0 lacks this method.
 
 ```go
 preview, err := client.ResolvePolicy(ctx, openapi.ResolvePolicyRequest{
