@@ -21,6 +21,9 @@ func (s *server) RenamePolicy(w http.ResponseWriter, r *http.Request, policyId s
 func (s *server) SetPolicySource(w http.ResponseWriter, r *http.Request, policyId string, params contract.SetPolicySourceParams) {
 	s.modelPolicyRoute(w, r)
 }
+func (s *server) DeactivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params contract.DeactivatePolicyRevisionParams) {
+	s.modelPolicyRoute(w, r)
+}
 func (s *server) ActivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params contract.ActivatePolicyRevisionParams) {
 	s.modelPolicyRoute(w, r)
 }

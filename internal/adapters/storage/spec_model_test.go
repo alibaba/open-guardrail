@@ -155,6 +155,16 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if err != nil || activated.ActiveRevisionID == nil || *activated.ActiveRevisionID != direct.ID {
 		t.Fatalf("activate=%+v err=%v", activated, err)
 	}
+	if _, err := repo.DeactivatePolicyRevision(ctx, scope, alternate.ID, first.ID); !errors.Is(err, spec.ErrConflict) {
+		t.Fatalf("stale deactivation: %v", err)
+	}
+	offline, err := repo.DeactivatePolicyRevision(ctx, scope, alternate.ID, direct.ID)
+	if err != nil || offline.ActiveRevisionID != nil || offline.LifecycleState != "ACTIVE" {
+		t.Fatalf("deactivation=%+v err=%v", offline, err)
+	}
+	if _, err := repo.ActivatePolicyRevision(ctx, scope, alternate.ID, direct.ID, nil); err != nil {
+		t.Fatalf("reactivation: %v", err)
+	}
 	scene, err := repo.SetDefaultPolicy(ctx, scope, "recovery", &alternate.ID, &initialized.Policy.ID)
 	if err != nil || scene.DefaultPolicyID == nil || *scene.DefaultPolicyID != alternate.ID {
 		t.Fatalf("default=%+v err=%v", scene, err)
@@ -205,15 +215,19 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type='scene_name_changed' AND resource_type='scene' AND resource_id=$1 AND actor_id=$2", "recovery", scope.ActorID).Scan(&renameAudits); err != nil || renameAudits != 1 {
 		t.Fatalf("rename audit count=%d err=%v", renameAudits, err)
 	}
-	for _, event := range []struct{ name, kind, id string }{
-		{"scene_initialized", "scene", "recovery"},
-		{"policy_created", "policy", alternate.ID},
-		{"policy_revision_published", "revision", first.ID},
-		{"policy_revision_activated", "policy", alternate.ID},
-		{"scene_default_policy_changed", "scene", "recovery"},
+	for _, event := range []struct {
+		name, kind, id string
+		want           int
+	}{
+		{"scene_initialized", "scene", "recovery", 1},
+		{"policy_created", "policy", alternate.ID, 1},
+		{"policy_revision_published", "revision", first.ID, 1},
+		{"policy_revision_deactivated", "policy", alternate.ID, 1},
+		{"policy_revision_activated", "policy", alternate.ID, 2},
+		{"scene_default_policy_changed", "scene", "recovery", 1},
 	} {
 		var count int
-		if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type=$1 AND resource_type=$2 AND resource_id=$3", event.name, event.kind, event.id).Scan(&count); err != nil || count != 1 {
+		if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type=$1 AND resource_type=$2 AND resource_id=$3", event.name, event.kind, event.id).Scan(&count); err != nil || count != event.want {
 			t.Fatalf("audit %s %s/%s count=%d err=%v", event.name, event.kind, event.id, count, err)
 		}
 	}

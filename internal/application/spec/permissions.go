@@ -99,6 +99,10 @@ func (s *Service) RenameScene(ctx context.Context, scope Scope, sceneKey, name s
 func (s *Service) DeleteScene(ctx context.Context, scope Scope, sceneKey string) error {
 	return s.repository.DeleteScene(ctx, scope, sceneKey)
 }
+func (s *Service) DeactivatePolicyRevision(ctx context.Context, scope Scope, id, expected string) (Policy, error) {
+	return s.repository.DeactivatePolicyRevision(ctx, scope, id, expected)
+}
+
 func (s *Service) SetPolicyArchived(ctx context.Context, scope Scope, id string, archived bool) (Policy, error) {
 	return s.repository.SetPolicyArchived(ctx, scope, id, archived)
 }

@@ -35,6 +35,7 @@ type Repository interface {
 	UpdateScene(ctx context.Context, scope Scope, sceneKey string, ttl *int64, plugins *resource.Plugins) (SceneModel, error)
 	RenameScene(ctx context.Context, scope Scope, sceneKey, name string) (SceneModel, error)
 	DeleteScene(ctx context.Context, scope Scope, sceneKey string) error
+	DeactivatePolicyRevision(ctx context.Context, scope Scope, id, expected string) (Policy, error)
 	SetPolicyArchived(ctx context.Context, scope Scope, id string, archived bool) (Policy, error)
 	CommitSceneInitialization(ctx context.Context, scope Scope, input InitializationInput) (InitializedScene, bool, error)
 }

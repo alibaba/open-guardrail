@@ -341,6 +341,21 @@ func (e ActivatePolicyRevisionParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for DeactivatePolicyRevisionParamsXGuardrailCSRF.
+const (
+	DeactivatePolicyRevisionParamsXGuardrailCSRFN1 DeactivatePolicyRevisionParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeactivatePolicyRevisionParamsXGuardrailCSRF enum.
+func (e DeactivatePolicyRevisionParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case DeactivatePolicyRevisionParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SavePolicyDraftParamsXGuardrailCSRF.
 const (
 	SavePolicyDraftParamsXGuardrailCSRFN1 SavePolicyDraftParamsXGuardrailCSRF = "1"
@@ -731,6 +746,11 @@ type CreatePolicyRunRequest struct {
 	PolicySelection *PolicySelection `json:"policySelection,omitempty"`
 	References      *[]RunReference  `json:"references,omitempty"`
 	SceneKey        SceneKey         `json:"sceneKey"`
+}
+
+// DeactivatePolicyRevisionRequest defines model for DeactivatePolicyRevisionRequest.
+type DeactivatePolicyRevisionRequest struct {
+	ExpectedActiveRevisionId string `json:"expectedActiveRevisionId"`
 }
 
 // Decision defines model for Decision.
@@ -1331,6 +1351,15 @@ type ActivatePolicyRevisionParams struct {
 // ActivatePolicyRevisionParamsXGuardrailCSRF defines parameters for ActivatePolicyRevision.
 type ActivatePolicyRevisionParamsXGuardrailCSRF string
 
+// DeactivatePolicyRevisionParams defines parameters for DeactivatePolicyRevision.
+type DeactivatePolicyRevisionParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF DeactivatePolicyRevisionParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// DeactivatePolicyRevisionParamsXGuardrailCSRF defines parameters for DeactivatePolicyRevision.
+type DeactivatePolicyRevisionParamsXGuardrailCSRF string
+
 // SavePolicyDraftParams defines parameters for SavePolicyDraft.
 type SavePolicyDraftParams struct {
 	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
@@ -1610,6 +1639,9 @@ type RenamePolicyJSONRequestBody = RenamePolicyRequest
 
 // ActivatePolicyRevisionJSONRequestBody defines body for ActivatePolicyRevision for application/json ContentType.
 type ActivatePolicyRevisionJSONRequestBody = ActivatePolicyRevisionRequest
+
+// DeactivatePolicyRevisionJSONRequestBody defines body for DeactivatePolicyRevision for application/json ContentType.
+type DeactivatePolicyRevisionJSONRequestBody = DeactivatePolicyRevisionRequest
 
 // SavePolicyDraftJSONRequestBody defines body for SavePolicyDraft for application/json ContentType.
 type SavePolicyDraftJSONRequestBody = PolicyDraftRequest

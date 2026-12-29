@@ -494,6 +494,25 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, status, rev)
 		return
+	case "active-revision:deactivate":
+		if r.Method != http.MethodPost {
+			break
+		}
+		var in contract.DeactivatePolicyRevisionRequest
+		if !s.decodeModel(w, r, &in, 4096) {
+			return
+		}
+		if !modelID.MatchString(in.ExpectedActiveRevisionId) {
+			s.modelSpecError(w, r, spec.ErrInvalid)
+			return
+		}
+		p, err := s.options.ModelSpecs.DeactivatePolicyRevision(r.Context(), scope, id, in.ExpectedActiveRevisionId)
+		if err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		s.writePolicies(w, r, scope, http.StatusOK, []spec.Policy{p}, true)
+		return
 	case "active-revision":
 		if r.Method != http.MethodPut {
 			break

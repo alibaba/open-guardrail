@@ -356,6 +356,21 @@ func (e ActivatePolicyRevisionParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for DeactivatePolicyRevisionParamsXGuardrailCSRF.
+const (
+	DeactivatePolicyRevisionParamsXGuardrailCSRFN1 DeactivatePolicyRevisionParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeactivatePolicyRevisionParamsXGuardrailCSRF enum.
+func (e DeactivatePolicyRevisionParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case DeactivatePolicyRevisionParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SavePolicyDraftParamsXGuardrailCSRF.
 const (
 	SavePolicyDraftParamsXGuardrailCSRFN1 SavePolicyDraftParamsXGuardrailCSRF = "1"
@@ -746,6 +761,11 @@ type CreatePolicyRunRequest struct {
 	PolicySelection *PolicySelection `json:"policySelection,omitempty"`
 	References      *[]RunReference  `json:"references,omitempty"`
 	SceneKey        SceneKey         `json:"sceneKey"`
+}
+
+// DeactivatePolicyRevisionRequest defines model for DeactivatePolicyRevisionRequest.
+type DeactivatePolicyRevisionRequest struct {
+	ExpectedActiveRevisionId string `json:"expectedActiveRevisionId"`
 }
 
 // Decision defines model for Decision.
@@ -1343,6 +1363,15 @@ type ActivatePolicyRevisionParams struct {
 // ActivatePolicyRevisionParamsXGuardrailCSRF defines parameters for ActivatePolicyRevision.
 type ActivatePolicyRevisionParamsXGuardrailCSRF string
 
+// DeactivatePolicyRevisionParams defines parameters for DeactivatePolicyRevision.
+type DeactivatePolicyRevisionParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF DeactivatePolicyRevisionParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// DeactivatePolicyRevisionParamsXGuardrailCSRF defines parameters for DeactivatePolicyRevision.
+type DeactivatePolicyRevisionParamsXGuardrailCSRF string
+
 // SavePolicyDraftParams defines parameters for SavePolicyDraft.
 type SavePolicyDraftParams struct {
 	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
@@ -1623,6 +1652,9 @@ type RenamePolicyJSONRequestBody = RenamePolicyRequest
 // ActivatePolicyRevisionJSONRequestBody defines body for ActivatePolicyRevision for application/json ContentType.
 type ActivatePolicyRevisionJSONRequestBody = ActivatePolicyRevisionRequest
 
+// DeactivatePolicyRevisionJSONRequestBody defines body for DeactivatePolicyRevision for application/json ContentType.
+type DeactivatePolicyRevisionJSONRequestBody = DeactivatePolicyRevisionRequest
+
 // SavePolicyDraftJSONRequestBody defines body for SavePolicyDraft for application/json ContentType.
 type SavePolicyDraftJSONRequestBody = PolicyDraftRequest
 
@@ -1782,6 +1814,18 @@ type ClientInterface interface {
 	//
 	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	ActivatePolicyRevision(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeactivatePolicyRevisionWithBody performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+	DeactivatePolicyRevisionWithBody(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeactivatePolicyRevision performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+	DeactivatePolicyRevision(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, body DeactivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPolicyDraft performs a GET /api/v1alpha1/policies/{policyId}/draft (the `GetPolicyDraft` operationId) request.
 	//
@@ -2190,6 +2234,38 @@ func (c *Client) ActivatePolicyRevisionWithBody(ctx context.Context, policyId st
 // Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) ActivatePolicyRevision(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewActivatePolicyRevisionRequest(c.Server, policyId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeactivatePolicyRevisionWithBody performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request,
+// with any type of body and a specified content type.
+//
+// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+func (c *Client) DeactivatePolicyRevisionWithBody(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeactivatePolicyRevisionRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeactivatePolicyRevision performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+func (c *Client) DeactivatePolicyRevision(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, body DeactivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeactivatePolicyRevisionRequest(c.Server, policyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3434,6 +3510,66 @@ func NewActivatePolicyRevisionRequestWithBody(server string, policyId string, pa
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewDeactivatePolicyRevisionRequest calls the generic DeactivatePolicyRevision builder with application/json body
+func NewDeactivatePolicyRevisionRequest(server string, policyId string, params *DeactivatePolicyRevisionParams, body DeactivatePolicyRevisionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDeactivatePolicyRevisionRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewDeactivatePolicyRevisionRequestWithBody constructs an http.Request for the DeactivatePolicyRevision method, with any body, and a specified content type
+func NewDeactivatePolicyRevisionRequestWithBody(server string, policyId string, params *DeactivatePolicyRevisionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policyId", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/policies/%s/active-revision:deactivate", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -5942,6 +6078,20 @@ type ClientWithResponsesInterface interface {
 	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	ActivatePolicyRevisionWithResponse(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*ActivatePolicyRevisionResponse, error)
 
+	// DeactivatePolicyRevisionWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeactivatePolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeactivatePolicyRevisionResponse, error)
+
+	// DeactivatePolicyRevisionWithResponse performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+	DeactivatePolicyRevisionWithResponse(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, body DeactivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*DeactivatePolicyRevisionResponse, error)
+
 	// GetPolicyDraftWithResponse performs a GET /api/v1alpha1/policies/{policyId}/draft (the `GetPolicyDraft` operationId) request.
 	//
 	// Return the current DRAFT Revision, or NOT_FOUND when no draft exists.
@@ -6681,6 +6831,68 @@ func (r ActivatePolicyRevisionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ActivatePolicyRevisionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeactivatePolicyRevisionResponse200Headers the declared response headers of an HTTP 200 response for DeactivatePolicyRevision
+type DeactivatePolicyRevisionResponse200Headers struct {
+	XTraceID string
+}
+
+// DeactivatePolicyRevisionResponseDefaultHeaders the declared response headers of an HTTP default response for DeactivatePolicyRevision
+type DeactivatePolicyRevisionResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type DeactivatePolicyRevisionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Policy
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DeactivatePolicyRevisionResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *DeactivatePolicyRevisionResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeactivatePolicyRevisionResponse) GetJSON200() *Policy {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DeactivatePolicyRevisionResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeactivatePolicyRevisionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeactivatePolicyRevisionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeactivatePolicyRevisionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeactivatePolicyRevisionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9521,6 +9733,32 @@ func (c *ClientWithResponses) ActivatePolicyRevisionWithResponse(ctx context.Con
 	return ParseActivatePolicyRevisionResponse(rsp)
 }
 
+// DeactivatePolicyRevisionWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request,
+// with any type of body and a specified content type.
+//
+// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeactivatePolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeactivatePolicyRevisionResponse, error) {
+	rsp, err := c.DeactivatePolicyRevisionWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeactivatePolicyRevisionResponse(rsp)
+}
+
+// DeactivatePolicyRevisionWithResponse performs a POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate (the `DeactivatePolicyRevision` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Clear the expected active Revision of an unbound, non-default Policy. Trusted-operator mode requires Policy or ancestor administration.
+func (c *ClientWithResponses) DeactivatePolicyRevisionWithResponse(ctx context.Context, policyId string, params *DeactivatePolicyRevisionParams, body DeactivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*DeactivatePolicyRevisionResponse, error) {
+	rsp, err := c.DeactivatePolicyRevision(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeactivatePolicyRevisionResponse(rsp)
+}
+
 // GetPolicyDraftWithResponse performs a GET /api/v1alpha1/policies/{policyId}/draft (the `GetPolicyDraft` operationId) request.
 //
 // Return the current DRAFT Revision, or NOT_FOUND when no draft exists.
@@ -10573,6 +10811,62 @@ func ParseActivatePolicyRevisionResponse(rsp *http.Response) (*ActivatePolicyRev
 		response.Headers200 = &headers
 	case true:
 		var headers ActivatePolicyRevisionResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeactivatePolicyRevisionResponse parses an HTTP response from a DeactivatePolicyRevisionWithResponse call
+func ParseDeactivatePolicyRevisionResponse(rsp *http.Response) (*DeactivatePolicyRevisionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeactivatePolicyRevisionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Policy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DeactivatePolicyRevisionResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers DeactivatePolicyRevisionResponseDefaultHeaders
 		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
@@ -13100,6 +13394,9 @@ type ServerInterface interface {
 	// (PUT /api/v1alpha1/policies/{policyId}/active-revision)
 	ActivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params ActivatePolicyRevisionParams)
 
+	// (POST /api/v1alpha1/policies/{policyId}/active-revision:deactivate)
+	DeactivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params DeactivatePolicyRevisionParams)
+
 	// (GET /api/v1alpha1/policies/{policyId}/draft)
 	GetPolicyDraft(w http.ResponseWriter, r *http.Request, policyId string)
 
@@ -13532,6 +13829,60 @@ func (siw *ServerInterfaceWrapper) ActivatePolicyRevision(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ActivatePolicyRevision(w, r, policyId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeactivatePolicyRevision operation middleware
+func (siw *ServerInterfaceWrapper) DeactivatePolicyRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "policyId" -------------
+	var policyId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "policyId", r.PathValue("policyId"), &policyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "policyId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeactivatePolicyRevisionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF DeactivatePolicyRevisionParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeactivatePolicyRevision(w, r, policyId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15849,6 +16200,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/revisions", wrapper.ListPolicyRevisions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/revisions", wrapper.PublishPolicyRevision)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/active-revision", wrapper.ActivatePolicyRevision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/active-revision:deactivate", wrapper.DeactivatePolicyRevision)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/policy-revisions/{revisionId}", wrapper.GetPolicyRevision)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runtime/v1alpha1/runs/{runId}/policy-revision", wrapper.GetRunPolicyRevision)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runtime/v1alpha1/runs/{runId}/submissions/{submissionId}", wrapper.GetRunSubmission)

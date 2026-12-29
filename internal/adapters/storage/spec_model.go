@@ -752,6 +752,15 @@ func (s *Specs) RenameScene(ctx context.Context, scope spec.Scope, sceneKey, nam
 	return scene, nil
 }
 func (s *Specs) SetPolicyArchived(ctx context.Context, scope spec.Scope, id string, archived bool) (spec.Policy, error) {
+	return s.updatePolicyAvailability(ctx, scope, id, archived, nil)
+}
+
+func (s *Specs) DeactivatePolicyRevision(ctx context.Context, scope spec.Scope, id, expected string) (spec.Policy, error) {
+	return s.updatePolicyAvailability(ctx, scope, id, false, &expected)
+}
+
+// A non-nil expected revision requests deactivation without changing lifecycle state.
+func (s *Specs) updatePolicyAvailability(ctx context.Context, scope spec.Scope, id string, archived bool, expected *string) (spec.Policy, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return spec.Policy{}, specError(err)
@@ -775,10 +784,15 @@ func (s *Specs) SetPolicyArchived(ctx context.Context, scope spec.Scope, id stri
 		state = "ARCHIVED"
 		event = "policy_archived"
 	}
-	if p.LifecycleState == state {
+	if expected != nil {
+		if p.LifecycleState != "ACTIVE" || p.ActiveRevisionID == nil || *p.ActiveRevisionID != *expected {
+			return spec.Policy{}, spec.ErrConflict
+		}
+		event = "policy_revision_deactivated"
+	} else if p.LifecycleState == state {
 		return p, nil
 	}
-	if archived {
+	if archived || expected != nil {
 		var defaultID sql.NullString
 		if err = tx.QueryRowContext(ctx, "SELECT (SELECT policy_id FROM policy WHERE id=scene.default_policy_id) FROM scene WHERE workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND project_id=(SELECT id FROM project WHERE project_id=$2) AND scene_key=$3 AND deleted_at IS NULL", scope.WorkspaceID, scope.ProjectID, p.SceneKey).Scan(&defaultID); err != nil {
 			return spec.Policy{}, specError(err)
@@ -797,7 +811,13 @@ func (s *Specs) SetPolicyArchived(ctx context.Context, scope spec.Scope, id stri
 			return spec.Policy{}, spec.ErrConflict
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE policy SET lifecycle_state=$1 WHERE policy_id=$2", state, id); err != nil {
+	if expected != nil {
+		_, err = tx.ExecContext(ctx, "UPDATE policy SET active_revision_id=NULL WHERE policy_id=$1", id)
+		p.ActiveRevisionID = nil
+	} else {
+		_, err = tx.ExecContext(ctx, "UPDATE policy SET lifecycle_state=$1 WHERE policy_id=$2", state, id)
+	}
+	if err != nil {
 		return spec.Policy{}, specError(err)
 	}
 	if err = specAudit(ctx, tx, s.driver, scope, event, "policy", id); err != nil {

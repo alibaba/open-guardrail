@@ -110,6 +110,11 @@ func TestTrustedOperatorSeparatesSpecMaintainers(t *testing.T) {
 		"expectedDefaultPolicyId": scene.Policy.ID,
 	}, nil), 403)
 	aPath := "/api/v1alpha1/policies/" + scene.Policy.ID
+	offline := aPath + "/active-revision:deactivate"
+	expected := map[string]string{"expectedActiveRevisionId": scene.Revision.ID}
+	expect(call("POST", offline, "100002", expected, nil), 403)
+	expect(call("POST", offline, "100001", expected, nil), 409)
+	expect(call("POST", offline, "100001", map[string]string{}, nil), 400)
 	expect(call("PUT", aPath+"/draft", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)
 	expect(call("POST", aPath+"/revisions", "100002", map[string]string{"yaml": sampleHTTPSpec}, nil), 403)
 	expect(call("PUT", aPath+"/active-revision", "100002", map[string]any{"policyRevisionId": scene.Revision.ID, "expectedActiveRevisionId": scene.Revision.ID}, nil), 403)
