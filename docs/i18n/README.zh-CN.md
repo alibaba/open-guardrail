@@ -68,7 +68,8 @@ OpenGuardrail 将**场景无关的门禁核心**、**可复用通道插件**与*
 ```sh
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
-spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
+spec="$HOME/.local/share/open-guardrail/current/packs/test-integrity-gate/spec.yaml"
+mcp_spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
 ```
 
 校验方式、`PATH` 配置以及 [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) 手动归档下载详见[下载安装](native-install.zh-CN.md)（安装后可用 `guardrailctl --client-version` 离线核对插件版本一致性）。也可以直接用 Go（版本见 [go.mod](../../go.mod)）从源码构建全套二进制：
@@ -77,19 +78,22 @@ spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check
 git clone https://github.com/alibaba/open-guardrail.git
 cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
-spec="$PWD/examples/policies/artifact-check.yaml"
+spec="$PWD/packs/test-integrity-gate/spec.yaml"
+mcp_spec="$PWD/examples/policies/artifact-check.yaml"
 ```
 
 ### 2. 保护你的第一条高危操作（无需模型或外部评估器）
 
-在同一个终端中进入要试用的 Git 项目。下面的命令会为该项目注册 [示例策略](../../examples/policies/artifact-check.yaml) 并配置本地 Hook。
+在同一终端进入要试用的 Git 项目。下面的命令用 [test-integrity-gate 策略](../../packs/test-integrity-gate/spec.yaml) 为 `git commit` 直接注册一条 Hook 规则。你或你的 Agent 需要检查暂存区的改动，提交证据说明测试是否被删除、跳过或弱化。
 
 ```sh
-guardrailctl hook add --command 'artifact promote' --spec "$spec"
-guardrailctl hook check --command 'artifact promote --env staging'
+guardrailctl hook add --command 'git commit' --spec "$spec"
+guardrailctl hook check --command 'git commit -m "demo"'
 ```
 
-首次检查会拦截命令（退出码 2），列出所需证据并打印带请求编号的 `guardrailctl hook prepare` 命令。此时还没有创建 Run，也没有执行制品晋级。在原目录执行打印的命令，才会创建 Run 并返回凭据和提交草稿的文件路径。
+首次检查返回退出码 2，列出检查项 `test-integrity` 和两项证据要求（`staged-change`、`test-preservation`），并打印 `guardrailctl hook prepare` 命令。此时还没有创建 Run，也没有产生提交。在原目录执行打印的命令，才会创建 Run 并返回凭据和提交草稿的文件路径。
+
+这条直接注册的规则在 HEAD 或暂存内容变化后需要重新评估。试用结束后，在同一项目运行 `guardrailctl hook remove test-integrity-gate` 即可单独移除示例规则。
 
 如果想零模型体验一次完整闭环（冻结 Run → 提交证据 → `ALLOW`），可运行[无模型文件清理示例](../../examples/cleanup-demo/README.md)或参考[手动完成一次评估](run-walkthrough.zh-CN.md)。
 
@@ -97,7 +101,7 @@ guardrailctl hook check --command 'artifact promote --env staging'
 
 - **包裹 MCP Server（`guardrailctl mcp`）** — 为 Cursor / Claude Code / Cline 中的高危 stdio MCP 工具加上参数绑定 `ALLOW` 门禁：
   ```sh
-  guardrailctl mcp --tool promote_artifact --spec "$spec" \
+  guardrailctl mcp --tool promote_artifact --spec "$mcp_spec" \
     -- /absolute/path/to/artifact-mcp
   ```
   多工具策略与远端服务配置见 [MCP 代理指南](../../integrations/mcp-proxy/README.md)。

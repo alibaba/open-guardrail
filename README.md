@@ -68,7 +68,8 @@ On macOS or Linux (arm64 or amd64), install the latest published native release 
 ```sh
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
-spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
+spec="$HOME/.local/share/open-guardrail/current/packs/test-integrity-gate/spec.yaml"
+mcp_spec="$HOME/.local/share/open-guardrail/current/examples/policies/artifact-check.yaml"
 ```
 
 See [Native installation](docs/native-install.md) for checksum verification, `PATH` setup, and manual archives from [GitHub Releases](https://github.com/alibaba/open-guardrail/releases) (verify offline plugin parity with `guardrailctl --client-version`). Or build all binaries from source with Go (version in [go.mod](go.mod)):
@@ -77,19 +78,22 @@ See [Native installation](docs/native-install.md) for checksum verification, `PA
 git clone https://github.com/alibaba/open-guardrail.git
 cd open-guardrail && make build
 export PATH="$PWD/bin:$PATH"
-spec="$PWD/examples/policies/artifact-check.yaml"
+spec="$PWD/packs/test-integrity-gate/spec.yaml"
+mcp_spec="$PWD/examples/policies/artifact-check.yaml"
 ```
 
 ### 2. Guard your first action (no model or external evaluator required)
 
-In the same shell, change into the Git project you want to try. These commands register the [example policy](examples/policies/artifact-check.yaml) and configure local hooks for that project.
+In the same shell, enter a Git project where you want to try the hook. These commands register the [test-integrity-gate policy](packs/test-integrity-gate/spec.yaml) as a direct rule for `git commit`. The rule requires evidence about deleted, skipped or weakened tests. You or your agent inspect the staged changes and submit the evidence.
 
 ```sh
-guardrailctl hook add --command 'artifact promote' --spec "$spec"
-guardrailctl hook check --command 'artifact promote --env staging'
+guardrailctl hook add --command 'git commit' --spec "$spec"
+guardrailctl hook check --command 'git commit -m "demo"'
 ```
 
-The first check blocks the command (exit 2), lists the required evidence and prints a `guardrailctl hook prepare` command with a request ID. No Run has been created and no artifact has been promoted. Run the printed command in the same directory to create a Run and get paths to its credential and submission draft.
+The first check exits with code 2, lists the `test-integrity` check and its evidence requirements (`staged-change` and `test-preservation`), and prints a `guardrailctl hook prepare` command. It creates no Run or commit. Run the printed command in the same directory to create a Run and get paths to its credential and submission draft.
+
+Reassess this direct rule after any change to HEAD or the staged content. To remove just the example rule, run `guardrailctl hook remove test-integrity-gate` in the same project.
 
 To walk through a complete Run (freeze → submit evidence → `ALLOW`) with zero LLM setup, try the [no-model file cleanup demo](examples/cleanup-demo/README.md) or [Walk through a Run](docs/run-walkthrough.md).
 
@@ -97,7 +101,7 @@ To walk through a complete Run (freeze → submit evidence → `ALLOW`) with zer
 
 - **Wrap an MCP server (`guardrailctl mcp`)** — Guard high-impact stdio MCP tools in Cursor, Claude Code, or Cline with argument-bound `ALLOW`:
   ```sh
-  guardrailctl mcp --tool promote_artifact --spec "$spec" \
+  guardrailctl mcp --tool promote_artifact --spec "$mcp_spec" \
     -- /absolute/path/to/artifact-mcp
   ```
   See [MCP Proxy](integrations/mcp-proxy/README.md) for multi-tool policies and remote servers.
