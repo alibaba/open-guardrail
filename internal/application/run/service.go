@@ -180,41 +180,59 @@ func (s *Service) Get(ctx context.Context, scope Scope, id string) (PolicyRun, e
 	}
 	return s.repository.RefreshPolicyRun(ctx, scope, id, s.now().Unix())
 }
-func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
+
+// RunFilter selects runs independently of pagination.
+type RunFilter struct {
+	SceneKey      string
+	BusinessID    string
+	Status        string
+	Result        string
+	Enforcement   string
+	CreatedBy     string
+	ReferenceKind string
+	ReferenceID   string
+}
+
+func (f RunFilter) Validate() error {
+	if (f.ReferenceKind == "") != (f.ReferenceID == "") || (f.ReferenceKind != "" && !(resource.Reference{Kind: f.ReferenceKind, ID: f.ReferenceID}).Valid()) {
+		return ErrInvalid
+	}
+	if f.Status != "" && f.Status != "OPEN" && f.Status != "FINISHED" && f.Status != "EXPIRED" {
+		return ErrInvalid
+	}
+	if f.Result != "" && f.Result != "PASS" && f.Result != "BLOCKED" && f.Result != "UNKNOWN" {
+		return ErrInvalid
+	}
+	if f.Enforcement != "" && !spec.ValidEnforcement(f.Enforcement) {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (s *Service) List(ctx context.Context, scope Scope, filter RunFilter, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
 	if scope.SubmissionCredentialHash != "" {
 		return nil, false, ErrUnauthorized
 	}
-	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
-		return nil, false, ErrInvalid
+	if err := filter.Validate(); err != nil {
+		return nil, false, err
 	}
-	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
-		return nil, false, ErrInvalid
-	}
-	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
-		return nil, false, ErrInvalid
-	}
-	return s.repository.ListPolicyRuns(ctx, scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, limit, cursorAt, cursorID, s.now().Unix())
-}
-func hashString(value string) string {
-	sum := sha256.Sum256([]byte(value))
-	return hex.EncodeToString(sum[:])
+	return s.repository.ListPolicyRuns(ctx, scope, filter, limit, cursorAt, cursorID, s.now().Unix())
 }
 
 // Count returns the filtered total independently of the current page cursor.
-func (s *Service) Count(ctx context.Context, scope Scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string) (int64, error) {
+func (s *Service) Count(ctx context.Context, scope Scope, filter RunFilter) (int64, error) {
 	if scope.SubmissionCredentialHash != "" {
 		return 0, ErrUnauthorized
 	}
-	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
-		return 0, ErrInvalid
+	if err := filter.Validate(); err != nil {
+		return 0, err
 	}
-	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
-		return 0, ErrInvalid
-	}
-	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
-		return 0, ErrInvalid
-	}
-	return s.repository.CountPolicyRuns(ctx, scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, s.now().Unix())
+	return s.repository.CountPolicyRuns(ctx, scope, filter, s.now().Unix())
+}
+
+func hashString(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Service) nowUnix() int64 { return s.now().Unix() }

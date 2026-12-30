@@ -98,3 +98,35 @@ func TestCreateCanonicalIdentityAndCredentialLifetime(t *testing.T) {
 		t.Fatal("failed create exposed a credential")
 	}
 }
+
+func TestRunFilterValidation(t *testing.T) {
+	for _, status := range []string{"", "OPEN", "FINISHED", "EXPIRED"} {
+		if err := (RunFilter{Status: status}).Validate(); err != nil {
+			t.Fatalf("status %q: %v", status, err)
+		}
+	}
+	svc := New(nil)
+	ctx := context.Background()
+	for _, f := range []RunFilter{
+		{ReferenceKind: "repo"}, {ReferenceID: "org/payment"}, {ReferenceKind: "bad kind", ReferenceID: "org/payment"},
+		{Status: "INVALID"}, {Status: "open"}, {Status: "OPEN "},
+		{Result: "INVALID"}, {Enforcement: "INVALID"},
+	} {
+		if f.Validate() != ErrInvalid {
+			t.Fatalf("accepted %+v", f)
+		}
+		for _, tc := range []struct {
+			scope Scope
+			want  error
+		}{
+			{Scope{}, ErrInvalid}, {Scope{SubmissionCredentialHash: "hash"}, ErrUnauthorized},
+		} {
+			if _, _, err := svc.List(ctx, tc.scope, f, 1, 0, ""); err != tc.want {
+				t.Fatalf("List(%+v): %v, want %v", f, err, tc.want)
+			}
+			if _, err := svc.Count(ctx, tc.scope, f); err != tc.want {
+				t.Fatalf("Count(%+v): %v, want %v", f, err, tc.want)
+			}
+		}
+	}
+}

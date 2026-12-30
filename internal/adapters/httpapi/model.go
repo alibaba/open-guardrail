@@ -795,7 +795,17 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 			return
 		}
 	}
-	items, more, err := s.options.ModelRuns.List(r.Context(), scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID, limit, cursor.CreatedAt, cursor.ID)
+	filter := runapp.RunFilter{
+		SceneKey:      scene,
+		BusinessID:    businessID,
+		Status:        status,
+		Result:        result,
+		Enforcement:   enforcement,
+		CreatedBy:     createdBy,
+		ReferenceKind: referenceKind,
+		ReferenceID:   referenceID,
+	}
+	items, more, err := s.options.ModelRuns.List(r.Context(), scope, filter, limit, cursor.CreatedAt, cursor.ID)
 	if err != nil {
 		s.modelRunError(w, r, err)
 		return
@@ -806,7 +816,7 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		Total      *int64                    `json:"total,omitempty"`
 	}{Items: items}
 	if includeTotal == "true" {
-		total, err := s.options.ModelRuns.Count(r.Context(), scope, scene, businessID, status, result, enforcement, createdBy, referenceKind, referenceID)
+		total, err := s.options.ModelRuns.Count(r.Context(), scope, filter)
 		if err != nil {
 			s.modelRunError(w, r, err)
 			return

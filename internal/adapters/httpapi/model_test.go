@@ -238,6 +238,8 @@ func TestModelHTTPFlow(t *testing.T) {
 		t.Fatalf("missing list references: %s", businessList.Body.String())
 	}
 	for _, path := range []string{
+		"/runtime/v1alpha1/runs?status=INVALID",
+		"/api/v1alpha1/runs?status=INVALID",
 		"/runtime/v1alpha1/runs?result=INVALID",
 		"/api/v1alpha1/runs?result=INVALID",
 	} {

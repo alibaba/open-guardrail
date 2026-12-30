@@ -160,23 +160,25 @@ func TestBindingAndRunEnforcementLifecycle(t *testing.T) {
 			}
 
 			// List & Count filter by enforcement (both direct and with reference filter).
-			auditList, _, err := runs.List(ctx, runScope, "recovery", "", "", "", spec.EnforcementAudit, "", "", "", 20, 0, "")
+			auditFilter := runapp.RunFilter{SceneKey: "recovery", Enforcement: spec.EnforcementAudit}
+			auditList, _, err := runs.List(ctx, runScope, auditFilter, 20, 0, "")
 			if err != nil || len(auditList) != 1 || auditList[0].ID != first.Run.ID || auditList[0].Enforcement != spec.EnforcementAudit {
 				t.Fatalf("audit list: %+v %v", auditList, err)
 			}
-			auditTotal, err := runs.Count(ctx, runScope, "recovery", "", "", "", spec.EnforcementAudit, "", "", "")
+			auditTotal, err := runs.Count(ctx, runScope, auditFilter)
 			if err != nil || auditTotal != 1 {
 				t.Fatalf("audit count=%d err=%v", auditTotal, err)
 			}
-			enforceList, _, err := runs.List(ctx, runScope, "recovery", "", "", "", spec.EnforcementEnforce, "", "application", "102", 20, 0, "")
+			enforceFilter := runapp.RunFilter{SceneKey: "recovery", Enforcement: spec.EnforcementEnforce, ReferenceKind: "application", ReferenceID: "102"}
+			enforceList, _, err := runs.List(ctx, runScope, enforceFilter, 20, 0, "")
 			if err != nil || len(enforceList) != 1 || enforceList[0].ID != enforcedCheck.Run.ID || enforceList[0].Enforcement != spec.EnforcementEnforce {
 				t.Fatalf("enforce ref list: %+v %v", enforceList, err)
 			}
-			enforceRefTotal, err := runs.Count(ctx, runScope, "recovery", "", "", "", spec.EnforcementEnforce, "", "application", "102")
+			enforceRefTotal, err := runs.Count(ctx, runScope, enforceFilter)
 			if err != nil || enforceRefTotal != 1 {
 				t.Fatalf("enforce ref count=%d err=%v", enforceRefTotal, err)
 			}
-			auditRefTotal, err := runs.Count(ctx, runScope, "recovery", "", "", "", spec.EnforcementAudit, "", "application", "102")
+			auditRefTotal, err := runs.Count(ctx, runScope, runapp.RunFilter{SceneKey: "recovery", Enforcement: spec.EnforcementAudit, ReferenceKind: "application", ReferenceID: "102"})
 			if err != nil || auditRefTotal != 0 {
 				t.Fatalf("audit ref mismatch count=%d err=%v", auditRefTotal, err)
 			}
