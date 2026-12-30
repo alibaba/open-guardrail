@@ -260,9 +260,10 @@ func Setup(repo, scope, client string, dryRun bool) ([]SetupRecord, error) {
 	group := map[string]any{"matcher": "Bash|shell|local_shell|exec_command", "hooks": []any{handler}}
 	var cursorEntry map[string]any
 	if client == "cursor" {
-		// The shell matcher keeps non-git commands on a zero-overhead
-		// pass-through; failClosed blocks if the checker crashes or times out.
-		cursorEntry = map[string]any{"command": command, "timeout": 15, "failClosed": true, "matcher": "git"}
+		// Leave matcher unset so both Git and non-Git direct rules reach the
+		// local checker (unmatched commands pass with zero HTTP overhead).
+		// failClosed blocks if the checker crashes or times out.
+		cursorEntry = map[string]any{"command": command, "timeout": 15, "failClosed": true}
 	}
 	definition, _ := json.Marshal(group)
 	if client == "cursor" {

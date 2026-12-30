@@ -127,7 +127,112 @@ func skipGitOptions(args []*syntax.Word) ([]*syntax.Word, bool) {
 	return args, true
 }
 
+func isShellCommand(name string) bool {
+	switch name {
+	case "sh", "bash", "zsh", "dash", "ksh", "ash", "csh", "tcsh":
+		return true
+	}
+	return false
+}
+
+// Extract the command string passed via -c / --command to a shell wrapper.
+// In POSIX/bash/zsh/ksh, -c is a boolean option whose command string is the
+// first non-option operand (even after -- or other options such as -o / --rcfile).
+func shellCommandScript(words []*syntax.Word) (string, bool, bool) {
+	hasC := false
+	i := 0
+	for ; i < len(words); i++ {
+		arg, ok := literalShellWord(words[i].Parts)
+		if !ok {
+			return "", false, false
+		}
+		if arg == "--" {
+			i++
+			break
+		}
+		if arg == "-" || arg == "+" {
+			if hasC {
+				i++
+			}
+			break
+		}
+		if strings.HasPrefix(arg, "--") {
+			opt, val, attached := strings.Cut(arg, "=")
+			switch opt {
+			case "--command":
+				if attached {
+					return val, true, true
+				}
+				hasC = true
+			case "--rcfile", "--init-file":
+				if !attached {
+					if i+1 >= len(words) {
+						return "", false, false
+					}
+					if _, ok := literalShellWord(words[i+1].Parts); !ok {
+						return "", false, false
+					}
+					i++
+				}
+			case "--login", "--norc", "--noprofile", "--posix", "--restricted",
+				"--verbose", "--noediting", "--interactive", "--version", "--help":
+			default:
+				if !attached {
+					// Unknown long option arity: fail closed instead of guessing operand position.
+					return "", false, false
+				}
+			}
+			continue
+		}
+		if (strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "+")) && len(arg) > 1 {
+			prefix := arg[0]
+			for j := 1; j < len(arg); j++ {
+				switch arg[j] {
+				case 'c':
+					if prefix == '-' {
+						hasC = true
+					}
+				case 'o', 'O':
+					if j+1 < len(arg) {
+						j = len(arg)
+					} else {
+						if i+1 >= len(words) {
+							return "", false, false
+						}
+						if _, ok := literalShellWord(words[i+1].Parts); !ok {
+							return "", false, false
+						}
+						i++
+					}
+				}
+			}
+			continue
+		}
+		break
+	}
+	if !hasC || i >= len(words) {
+		return "", false, true
+	}
+	script, ok := literalShellWord(words[i].Parts)
+	if !ok {
+		return "", false, false
+	}
+	return script, true, true
+}
+
+func isSuffixWrapper(name string) bool {
+	switch name {
+	case "xargs", "caffeinate", "ionice", "stdbuf", "strace", "chrt", "taskset", "rlwrap":
+		return true
+	default:
+		return false
+	}
+}
+
 func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
+	if depth >= 12 {
+		return uncertainCommand
+	}
 	for len(words) > 0 {
 		name, known := literalShellWord(words[0].Parts)
 		if !known {
@@ -139,7 +244,7 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 				continue
 			}
 			args := words[1:]
-			if gitCommitPrefix(rule.Prefix) {
+			if rule.Prefix[0] == "git" {
 				var ok bool
 				args, ok = skipGitOptions(args)
 				if !ok {
@@ -170,7 +275,19 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 			}
 		}
 		words = words[1:]
+		if isShellCommand(name) {
+			script, hasScript, ok := shellCommandScript(words)
+			if !ok {
+				return uncertainCommand
+			}
+			if hasScript {
+				return nestedMatch(script, rules, depth)
+			}
+			return ""
+		}
 		switch name {
+		case "echo", "printf", ":":
+			return ""
 		case "eval":
 			var args []string
 			for _, word := range words {
@@ -181,29 +298,41 @@ func matchCall(words []*syntax.Word, rules []commandRule, depth int) string {
 				args = append(args, arg)
 			}
 			return nestedMatch(strings.Join(args, " "), rules, depth)
-		case "sh", "bash", "zsh", "dash":
-			for i, w := range words {
-				flag, ok := literalShellWord(w.Parts)
-				if !ok {
-					return uncertainCommand
-				}
-				if !strings.HasPrefix(flag, "-") {
-					break
-				}
-				if strings.Contains(flag, "c") && i+1 < len(words) {
-					script, ok := literalShellWord(words[i+1].Parts)
-					if !ok {
-						return uncertainCommand
-					}
-					return nestedMatch(script, rules, depth)
-				}
-			}
-			return ""
 		case "command", "exec", "builtin", "sudo", "env", "nohup", "time", "timeout", "nice", "setsid":
 			words, known = wrapperCommand(name, words)
 			if !known {
 				return uncertainCommand
 			}
+		case "xargs", "caffeinate", "ionice", "stdbuf", "strace", "chrt", "taskset", "rlwrap":
+			// Conservative fail-closed suffix scan: these wrappers take platform-specific
+			// options with variable arity, so any literal suffix token is treated as a
+			// potential command start (which may reject benign invocations such as
+			// `xargs echo <protected-cmd>` rather than risking bypass).
+			for i := range words {
+				arg, ok := literalShellWord(words[i].Parts)
+				if !ok {
+					return uncertainCommand
+				}
+				// Skip nested suffix wrappers unless a rule explicitly targets them;
+				// subsequent iterations already inspect words[i+1:], avoiding O(2^n) blowup.
+				base := filepath.Base(arg)
+				if isSuffixWrapper(base) {
+					targeted := false
+					for _, rule := range rules {
+						if rule.Prefix[0] == base {
+							targeted = true
+							break
+						}
+					}
+					if !targeted {
+						continue
+					}
+				}
+				if hit := matchCall(words[i:], rules, depth+1); hit != "" {
+					return hit
+				}
+			}
+			return ""
 		default:
 			return ""
 		}
@@ -311,9 +440,14 @@ func checkCommandRules(ctx context.Context, o *options, command, cwd string) (bo
 		if hit == uncertainCommand {
 			return false, errors.New("cannot resolve a potentially protected command; use a direct command")
 		}
-		rule, ok := directRule(parsed, rules)
+		rule, argv, ok := directRule(parsed, rules)
 		if !ok || rule.Name != hit {
 			return false, fmt.Errorf("%w: command rule %s requires one unambiguous literal command", errGateDenied, hit)
+		}
+		if gitCommitPrefix(rule.Prefix) && len(rule.Prefix) == 2 {
+			if err := validateDirectCommitArgs(argv); err != nil {
+				return false, fmt.Errorf("%w: command rule %s blocks execution; %v", errGateDenied, hit, err)
+			}
 		}
 		if err := admitCommand(ctx, o, command, cwd, rule); err != nil {
 			return false, fmt.Errorf("%w: command rule %s blocks execution; %v", errGateDenied, hit, err)

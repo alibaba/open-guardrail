@@ -102,3 +102,19 @@ func TestProjectSpecRejectsInvalidIdentityAndSymlinks(t *testing.T) {
 		t.Fatal("symlinked Spec was accepted")
 	}
 }
+
+func TestSceneKeyStaysWithinServerLimit(t *testing.T) {
+	p, err := LoadFS(fixtureFiles(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	longKey := "very-long-custom-guardrail-scene-key-exceeding-thirty-eight-characters-in-total"
+	p.Manifest.Scene.Key = longKey
+	if len(p.SceneKey()) > maxSceneKeyLen {
+		t.Fatalf("Pack.SceneKey() exceeded %d chars: len=%d (%s)", maxSceneKeyLen, len(p.SceneKey()), p.SceneKey())
+	}
+	projKey := p.ProjectSceneKey("/tmp/some/deep/project/repository")
+	if len(projKey) > maxSceneKeyLen {
+		t.Fatalf("Pack.ProjectSceneKey() exceeded %d chars: len=%d (%s)", maxSceneKeyLen, len(projKey), projKey)
+	}
+}

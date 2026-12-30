@@ -49,20 +49,20 @@ func (p pendingCommand) id() string {
 	return "req_" + localdaemon.Digest(data)
 }
 
-func directRule(file *syntax.File, rules []commandRule) (commandRule, bool) {
+func directRule(file *syntax.File, rules []commandRule) (commandRule, []string, bool) {
 	if len(file.Stmts) != 1 {
-		return commandRule{}, false
+		return commandRule{}, nil, false
 	}
 	stmt := file.Stmts[0]
 	call, ok := stmt.Cmd.(*syntax.CallExpr)
 	if !ok || stmt.Negated || stmt.Background || stmt.Coprocess || len(stmt.Redirs) != 0 || len(call.Assigns) != 0 || len(call.Args) == 0 {
-		return commandRule{}, false
+		return commandRule{}, nil, false
 	}
 	var argv []string
 	for _, w := range call.Args {
 		word, ok := literalShellWord(w.Parts)
 		if !ok || strings.ContainsAny(word, "{}") {
-			return commandRule{}, false
+			return commandRule{}, nil, false
 		}
 		argv = append(argv, word)
 	}
@@ -70,12 +70,12 @@ func directRule(file *syntax.File, rules []commandRule) (commandRule, bool) {
 	for _, r := range rules {
 		if len(argv) >= len(r.Prefix) && slices.Equal(argv[:len(r.Prefix)], r.Prefix) {
 			if matched.Name != "" {
-				return commandRule{}, false
+				return commandRule{}, nil, false
 			}
 			matched = r
 		}
 	}
-	return matched, matched.Name != ""
+	return matched, argv, matched.Name != ""
 }
 
 func (r commandRule) revisionError() error {

@@ -168,8 +168,9 @@ func (p *Pack) ProjectSceneKey(repo string) string {
 }
 
 func projectScenePrefix(prefix, repo string) string {
-	if len(prefix) > 96 {
-		prefix = prefix[:96]
+	// Reserve 13 chars for "-<repoHash[:12]>" plus 13 chars appended by SceneKey().
+	if limit := maxSceneKeyLen - 26; len(prefix) > limit {
+		prefix = prefix[:limit]
 	}
 	return prefix + "-" + localdaemon.Digest([]byte(repo))[:12]
 }

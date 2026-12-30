@@ -322,12 +322,15 @@ func (p *Pack) HasChannel(channel string) bool {
 	return false
 }
 
+// maxSceneKeyLen matches the server's 64-character sceneKey limit.
+const maxSceneKeyLen = 64
+
 // SceneKey isolates concurrently installed pack versions in the shared local
-// service. The manifest's declared Scene remains the human-readable prefix.
+// service while staying within the server's 64-character sceneKey limit.
 func (p *Pack) SceneKey() string {
 	key := p.Manifest.Scene.Key
-	if len(key) > 110 {
-		key = key[:110]
+	if limit := maxSceneKeyLen - 13; len(key) > limit {
+		key = key[:limit]
 	}
 	return key + "-" + p.Digest[:12]
 }

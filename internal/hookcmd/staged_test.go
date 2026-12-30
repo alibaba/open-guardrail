@@ -12,8 +12,8 @@ func TestStagedIdentityScope(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	rule := commandRule{Name: "custom-review", Prefix: []string{"git", "commit"}, Operation: &pack.Operation{Command: "git commit"}}
+	directCommit := commandRule{Name: rule.Name, Prefix: rule.Prefix}
 	for _, other := range []commandRule{
-		{Name: rule.Name, Prefix: rule.Prefix},
 		{Name: "artifact-promotion", Prefix: []string{"artifact", "promote"}, Operation: &pack.Operation{Command: "artifact promote"}},
 		{Name: "review", Prefix: []string{"git", "push"}, Operation: &pack.Operation{Command: "git push"}},
 	} {
@@ -21,8 +21,10 @@ func TestStagedIdentityScope(t *testing.T) {
 			t.Fatal("unrelated rules must not require Git")
 		}
 	}
-	if _, err := stagedDigest(ctx, dir, rule); err == nil {
-		t.Fatal("missing repository")
+	for _, commitRule := range []commandRule{rule, directCommit} {
+		if _, err := stagedDigest(ctx, dir, commitRule); err == nil {
+			t.Fatalf("missing repository accepted for %+v", commitRule)
+		}
 	}
 	repo, base, _ := gitFixture(t)
 	// A local variant of the original pack can register a longer prefix.
@@ -70,5 +72,53 @@ func TestStagedIdentityScope(t *testing.T) {
 	gitTest(t, repo, "update-index", "--chmod=+x", "file with spaces")
 	if err := before.verifyStaged(ctx, sub, rule); err == nil {
 		t.Fatal("missed mode change")
+	}
+	// Direct hook add git commit rules must also bind staged content.
+	directDigest, err := stagedDigest(ctx, sub, directCommit)
+	if err != nil || directDigest == "" {
+		t.Fatalf("direct git commit rule missed staged digest: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "file with spaces"), []byte{9, 9, 9}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	gitTest(t, repo, "add", "file with spaces")
+	if err := (commandAction{StagedDigest: directDigest}).verifyStaged(ctx, sub, directCommit); err == nil {
+		t.Fatal("direct git commit rule missed restaged content")
+	}
+}
+
+func TestValidateDirectCommitArgs(t *testing.T) {
+	for _, argv := range [][]string{
+		{"git", "commit", "-m", "fix"},
+		{"git", "commit", "-mfix"},
+		{"git", "commit", "-sm", "all fixes"},
+		{"git", "commit", "--message=all fixes", "--amend", "--no-verify"},
+		{"git", "commit", "-S", "-m", "signed", "--trailer", "Co-authored-by: test"},
+		{"git", "commit", "--allow-empty", "--no-edit", "--"},
+	} {
+		if err := validateDirectCommitArgs(argv); err != nil {
+			t.Errorf("%v: unexpected error %v", argv, err)
+		}
+	}
+	for _, argv := range [][]string{
+		{"git", "commit", "-a", "-m", "fix"},
+		{"git", "commit", "-am", "fix"},
+		{"git", "commit", "-sam", "fix"},
+		{"git", "commit", "--all", "-m", "fix"},
+		{"git", "commit", "-i", "foo.go", "-m", "fix"},
+		{"git", "commit", "--include", "foo.go", "-m", "fix"},
+		{"git", "commit", "-o", "foo.go", "-m", "fix"},
+		{"git", "commit", "--only", "foo.go", "-m", "fix"},
+		{"git", "commit", "-p"},
+		{"git", "commit", "--patch"},
+		{"git", "commit", "--interactive"},
+		{"git", "commit", "--pathspec-from-file=paths.txt", "-m", "fix"},
+		{"git", "commit", "foo.go", "-m", "fix"},
+		{"git", "commit", "-m", "fix", "--", "foo.go"},
+		{"git", "commit", "--unknown-flag", "-m", "fix"},
+	} {
+		if err := validateDirectCommitArgs(argv); err == nil {
+			t.Errorf("%v: expected index-bypass commit args to be rejected", argv)
+		}
 	}
 }

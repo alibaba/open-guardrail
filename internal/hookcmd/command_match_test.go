@@ -63,10 +63,20 @@ func TestUnmatchedCommandIsolation(t *testing.T) {
 	if err := localdaemon.WriteFile(filepath.Join(root, ".guardrail", "packs.lock.json"), []byte(`{"schemaVersion":"guardrail.packs-lock/v1","packs":{}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, cmd := range []string{"git status", "git push origin main:target", "npm install", "artifact list", "artifact promote-preview", "echo 'artifact promote'", "echo artifact promote", "pwd && ls", "false", "ls $dir", "printf '%s' 'artifact promote'", "bash -c 'echo artifact promote'"} {
+	for _, cmd := range []string{"git status", "git push origin main:target", "npm install", "artifact list", "artifact promote-preview", "echo 'artifact promote'", "echo artifact promote", "pwd && ls", "false", "ls $dir", "printf '%s' 'artifact promote'", "bash -c 'echo artifact promote'", "sh -c -- 'echo artifact promote'", "bash --rcfile /dev/null -c 'echo artifact promote'"} {
 		check(cmd, 0)
 	}
-	for _, cmd := range []string{"artifact promote", "artifact promote --env staging", "/bin/artifact 'promote'", "cd child && artifact promote", "echo $(artifact promote)", "env X=y artifact promote", "bash -c 'artifact promote'", "artifact $action", "timeout 5 artifact promote", "sudo -u demo artifact promote", "nice -n 5 artifact promote", "command artifact promote"} {
+	for _, cmd := range []string{
+		"artifact promote", "artifact promote --env staging", "/bin/artifact 'promote'", "cd child && artifact promote",
+		"echo $(artifact promote)", "env X=y artifact promote", "bash -c 'artifact promote'", "artifact $action",
+		"timeout 5 artifact promote", "sudo -u demo artifact promote", "nice -n 5 artifact promote", "command artifact promote",
+		"sh -c -- 'artifact promote'", "bash -c -- 'artifact promote'", "sh -c - 'artifact promote'",
+		"bash --rcfile /dev/null -c 'artifact promote'", "bash --init-file /dev/null -c 'artifact promote'",
+		"sh -o errexit -c 'artifact promote'", "sh +o errexit -c 'artifact promote'",
+		"bash -O extglob -c 'artifact promote'", "bash -c -e 'artifact promote'",
+		"dash -c 'artifact promote'", "ksh -c 'artifact promote'", "tcsh -c 'artifact promote'",
+		"xargs artifact promote", "caffeinate artifact promote", "stdbuf -oL artifact promote",
+	} {
 		check(cmd, 2)
 	}
 	for _, wrapper := range []string{
@@ -132,6 +142,22 @@ func TestCommitWithGlobalOptions(t *testing.T) {
 	} {
 		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err != nil {
 			t.Errorf("%q: %v", cmd, err)
+		}
+	}
+	// Non-commit Git rules must also inspect global Git options.
+	reg.Rules = append(reg.Rules, commandRule{Name: "tag-gate", Prefix: []string{"git", "tag"}, Agent: "all", Enabled: true})
+	if err := localdaemon.WriteJSON(registryPath(home, root), reg); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"git -C . tag v1.0.0", "git -c user.name=x tag v1.0.0"} {
+		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err == nil || !strings.Contains(err.Error(), "direct command") {
+			t.Errorf("%q: expected non-commit git global option to be blocked, got %v", cmd, err)
+		}
+	}
+	// Direct git commit rules must reject index-bypassing options like -a / pathspecs.
+	for _, cmd := range []string{"git commit -a -m demo", "git commit -am demo", "git commit --all -m demo", "git commit foo.go -m demo"} {
+		if _, err := checkCommandRules(t.Context(), &options{}, cmd, root); err == nil || !strings.Contains(err.Error(), "stage changes with git add") {
+			t.Errorf("%q: expected index-bypass commit to be rejected, got %v", cmd, err)
 		}
 	}
 }
@@ -260,5 +286,66 @@ func TestPruneCommandRequests(t *testing.T) {
 				t.Fatal("incorrect request retention")
 			}
 		})
+	}
+}
+
+func TestSuffixWrapperBoundedRecursion(t *testing.T) {
+	rules := []commandRule{{Name: "rule-0", Prefix: []string{"artifact", "promote"}, Enabled: true, Agent: "all"}}
+	manyXargs := strings.Repeat("xargs ", 40)
+	if got := nestedMatch(manyXargs+"echo ok", rules, 0); got != "" {
+		t.Fatalf("expected benign repeated xargs to pass quickly, got %q", got)
+	}
+	if got := nestedMatch(manyXargs+"artifact promote", rules, 0); got != "rule-0" {
+		t.Fatalf("expected protected command behind repeated xargs to match rule-0, got %q", got)
+	}
+	deepAlternating := strings.Repeat("xargs env ", 20) + "echo ok"
+	if got := nestedMatch(deepAlternating, rules, 0); got != uncertainCommand {
+		t.Fatalf("expected deep wrapper nesting to fail closed with uncertainCommand, got %q", got)
+	}
+}
+
+func TestVerifyOCRSelectionCleanIndexFlags(t *testing.T) {
+	repo := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=demo", "GIT_AUTHOR_EMAIL=demo@example.com",
+			"GIT_COMMITTER_NAME=demo", "GIT_COMMITTER_EMAIL=demo@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init")
+	ocrDir := filepath.Join(repo, ".opencodereview")
+	if err := os.MkdirAll(ocrDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ruleFile := filepath.Join(ocrDir, "rule.json")
+	if err := os.WriteFile(ruleFile, []byte(`{"exclude":["generated/**"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", ".opencodereview/rule.json")
+	runGit("commit", "-m", "add ocr rule")
+	if err := verifyOCRSelectionClean(repo); err != nil {
+		t.Fatalf("clean committed rule.json rejected: %v", err)
+	}
+
+	// Modifying rule.json and hiding it via --skip-worktree must still be rejected.
+	if err := os.WriteFile(ruleFile, []byte(`{"exclude":["**/*"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGit("update-index", "--skip-worktree", ".opencodereview/rule.json")
+	if err := verifyOCRSelectionClean(repo); err == nil || !strings.Contains(err.Error(), "differs from HEAD") {
+		t.Fatalf("skip-worktree modified rule.json was not rejected: %v", err)
+	}
+	runGit("update-index", "--no-skip-worktree", ".opencodereview/rule.json")
+
+	// Hiding the same modification via --assume-unchanged must also be rejected.
+	runGit("update-index", "--assume-unchanged", ".opencodereview/rule.json")
+	if err := verifyOCRSelectionClean(repo); err == nil || !strings.Contains(err.Error(), "differs from HEAD") {
+		t.Fatalf("assume-unchanged modified rule.json was not rejected: %v", err)
 	}
 }

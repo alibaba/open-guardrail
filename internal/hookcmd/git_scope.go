@@ -193,7 +193,18 @@ func callMayPush(words []*syntax.Word, depth int) bool {
 	if !known {
 		return true // An expanded executable could itself be Git.
 	}
-	switch filepath.Base(command) {
+	base := filepath.Base(command)
+	if isShellCommand(base) {
+		script, hasScript, ok := shellCommandScript(words[1:])
+		if !ok {
+			return true
+		}
+		if hasScript {
+			return shellMayPush(script, depth+1)
+		}
+		return false
+	}
+	switch base {
 	case "git":
 		i := 1
 		for i < len(words) {
@@ -226,42 +237,12 @@ func callMayPush(words []*syntax.Word, depth int) bool {
 			args = append(args, arg)
 		}
 		return shellMayPush(strings.Join(args, " "), depth+1)
-	case "sh", "bash", "zsh":
-		for i := 1; i < len(words); i++ {
-			arg, known := literalShellWord(words[i].Parts)
-			if !known {
-				return true
-			}
-			if strings.HasPrefix(arg, "-") && strings.Contains(arg, "c") && i+1 < len(words) {
-				script, known := literalShellWord(words[i+1].Parts)
-				return !known || shellMayPush(script, depth+1)
-			}
+	case "env", "command", "sudo", "nohup", "exec", "builtin", "time", "timeout", "nice", "setsid":
+		rest, known := wrapperCommand(base, words[1:])
+		if !known {
+			return true
 		}
-	case "env", "command", "sudo", "nohup", "exec", "builtin":
-		for i := 1; i < len(words); i++ {
-			arg, known := literalShellWord(words[i].Parts)
-			if !known {
-				return true // A wrapper can select an expanded executable.
-			}
-			if filepath.Base(command) == "env" {
-				script := ""
-				if (arg == "-S" || arg == "--split-string") && i+1 < len(words) {
-					script, known = literalShellWord(words[i+1].Parts)
-				} else if strings.HasPrefix(arg, "--split-string=") {
-					script = strings.TrimPrefix(arg, "--split-string=")
-				}
-				if !known || (script != "" && shellMayPush(script, depth+1)) {
-					return true
-				}
-			}
-			switch filepath.Base(arg) {
-			case "git", "sh", "bash", "zsh", "eval", "env", "command", "sudo", "nohup", "exec", "builtin":
-				return callMayPush(words[i:], depth)
-			case "echo", "printf", ":":
-				return false
-			}
-		}
-		return false
+		return callMayPush(rest, depth)
 	}
 	// Keep recognizing Git nested in arbitrary executable wrappers, including
 	// a shell wrapper with a command string. Never run the wrapper to inspect it.
@@ -270,8 +251,15 @@ func callMayPush(words []*syntax.Word, depth int) bool {
 		if !known {
 			return true // An unknown wrapper may execute this expanded argument.
 		}
-		switch filepath.Base(arg) {
-		case "git", "sh", "bash", "zsh", "eval", "env", "command", "sudo", "nohup", "exec", "builtin":
+		argBase := filepath.Base(arg)
+		if isShellCommand(argBase) {
+			if callMayPush(words[i:], depth) {
+				return true
+			}
+			continue
+		}
+		switch argBase {
+		case "git", "eval", "env", "command", "sudo", "nohup", "exec", "builtin", "time", "timeout", "nice", "setsid":
 			if callMayPush(words[i:], depth) {
 				return true
 			}
@@ -542,7 +530,7 @@ func bindActionSelection(action Action, repo string, p *pack.Pack, specDigest st
 		return action, err
 	}
 	if local != specDigest {
-		return action, errors.New("project Spec differs from the active Policy Revision; run hook eval to synchronize it")
+		return action, fmt.Errorf("project Spec %s differs from the active Policy Revision; review it and run `guardrailctl pack enable %s` to publish", p.ProjectSpecPath(), p.Manifest.Metadata.Name)
 	}
 	action.Fingerprint = ""
 	data, _ := json.Marshal(action)
