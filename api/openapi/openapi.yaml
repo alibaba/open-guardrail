@@ -27,6 +27,7 @@ paths:
                   required: [workspaceId, displayName, projects]
                   properties:
                     canManage: {type: boolean, readOnly: true}
+                    platformAdmin: {type: boolean, readOnly: true, description: "True only for a platform-wide administrator."}
                     workspaceId: {type: string}
                     displayName: {type: string}
                     projects:
