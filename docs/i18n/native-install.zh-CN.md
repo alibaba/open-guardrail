@@ -1,9 +1,8 @@
 # 安装原生预览版
 
-可以从 alpha.1 直接升级到 beta.1。
-请先阅读 [beta.1 版本说明](../releases/v0.1.0-beta.1.md)和[升级与验收指南](upgrade-beta.1.zh-CN.md)。
+本页介绍当前已发布的 **v0.1.0-beta.2**。服务端、CLI 及随包附带的 `hook`、`pack`、`mcp` 插件可直接在 Linux 或 macOS 运行，无需 Go、Node.js 或 Python；可选 Python 示例需要 Python 3.9+。
 
-本页介绍当前已发布的 **v0.1.0-beta.1**。服务端、CLI 及随包附带的 `hook`、`pack`、`mcp` 插件可直接在 Linux 或 macOS 运行，无需 Go、Node.js 或 Python；可选 Python 示例需要 Python 3.9+。
+从 `v0.1.0-beta.1` 或 `v0.1.0-alpha.1` 升级？请先阅读 [beta.2 版本说明](../releases/v0.1.0-beta.2.md)和[升级与验收指南](upgrade-beta.2.zh-CN.md)。
 
 ## 一键安装
 
@@ -13,7 +12,7 @@
 curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 ```
 
-[安装脚本](https://alibaba.github.io/open-guardrail/install.sh)默认安装 `v0.1.0-beta.1`，会自动选择对应平台的原生归档并按同一版本的 `SHA256SUMS` 校验 SHA-256。完整包保存在 `~/.local/share/open-guardrail/`，服务端、CLI 及随包附带的插件（`guardrailctl-hook`、`guardrailctl-pack`、`guardrailctl-mcp`）通过符号链接放入 `~/.local/bin`。脚本无需 sudo，不修改 Shell 配置、不覆盖已有命令，也不会自动启动服务。
+[安装脚本](https://alibaba.github.io/open-guardrail/install.sh)默认安装 `v0.1.0-beta.2`，会自动选择对应平台的原生归档并按同一版本的 `SHA256SUMS` 校验 SHA-256。完整包保存在 `~/.local/share/open-guardrail/`，服务端、CLI 及随包附带的插件（`guardrailctl-hook`、`guardrailctl-pack`、`guardrailctl-mcp`）通过符号链接放入 `~/.local/bin`。脚本无需 sudo，不修改 Shell 配置、不覆盖已有命令，也不会自动启动服务。
 
 如有 PATH 提示，请将第一行加入 Shell 配置，并离线核对客户端与插件版本一致性：
 
@@ -30,7 +29,7 @@ for plugin in hook pack mcp; do guardrailctl "$plugin" --client-version; done
   cd "$(mktemp -d)" || exit 1
   curl -fsSL https://alibaba.github.io/open-guardrail/install.sh -o install.sh || exit 1
   less install.sh
-  sh install.sh v0.1.0-beta.1
+  sh install.sh v0.1.0-beta.2
 )
 ```
 
@@ -44,9 +43,9 @@ cd "$HOME/.local/share/open-guardrail/current"
 
 ## 选择平台下载
 
-打开 [v0.1.0-beta.1 发行下载页](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-beta.1)，选择对应 macOS / Linux 和 amd64 / arm64 的原生归档，以及同一版本的 `SHA256SUMS`。按[归档校验说明](../releases.md#check-and-try-a-downloaded-archive)核对后解压到空目录，并执行 `./guardrailctl --client-version` 与 `for plugin in hook pack mcp; do ./guardrailctl "$plugin" --client-version; done` 核对 CLI 与三个插件齐备且版本一致。
+打开 [v0.1.0-beta.2 发行下载页](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-beta.2)，选择对应 macOS / Linux 和 amd64 / arm64 的原生归档，以及同一版本的 `SHA256SUMS`。按[归档校验说明](../releases.md#check-and-try-a-downloaded-archive)核对后解压到空目录，并执行 `./guardrailctl --client-version` 与 `for plugin in hook pack mcp; do ./guardrailctl "$plugin" --client-version; done` 核对 CLI 与三个插件齐备且版本一致。
 
-在 `pi` 或 DeepSeek Harness（DSH）中使用时，再下载同版本的插件安装包（`openguardrail-agent-plugins-preview-0.1.0-beta.1-install.tar.gz`），按[插件试用指南](../plugin-trial.zh-CN.md)操作。
+在 `pi` 或 DeepSeek Harness（DSH）中使用时，再下载同版本的插件安装包（`openguardrail-agent-plugins-preview-0.1.0-beta.2-install.tar.gz`），按[插件试用指南](../plugin-trial.zh-CN.md)操作。
 
 ## 体验文件清理 Demo
 
@@ -63,7 +62,7 @@ python3 examples/cleanup-demo/demo.py
 在安装或解压目录中运行：
 
 ```sh
-open-guardrail serve --data-dir "$HOME/.local/state/open-guardrail/beta.1"
+open-guardrail serve --data-dir "$HOME/.local/state/open-guardrail/beta.2"
 ```
 
 控制台与管理 API 默认在 `http://127.0.0.1:8080` 提供[直连访问](access.zh-CN.md)。请保持服务仅监听本机回环地址，或在共享部署前加上访问控制。
