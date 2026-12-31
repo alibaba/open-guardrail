@@ -8762,7 +8762,10 @@ type ListWorkspacesResponse struct {
 	JSON200 *[]struct {
 		CanManage   *bool  `json:"canManage,omitempty"`
 		DisplayName string `json:"displayName"`
-		Projects    []struct {
+
+		// PlatformAdmin True only for a platform-wide administrator.
+		PlatformAdmin *bool `json:"platformAdmin,omitempty"`
+		Projects      []struct {
 			CanManageScenes *bool  `json:"canManageScenes,omitempty"`
 			DisplayName     string `json:"displayName"`
 			ProjectId       string `json:"projectId"`
@@ -8781,7 +8784,10 @@ type ListWorkspacesResponse struct {
 func (r ListWorkspacesResponse) GetJSON200() *[]struct {
 	CanManage   *bool  `json:"canManage,omitempty"`
 	DisplayName string `json:"displayName"`
-	Projects    []struct {
+
+	// PlatformAdmin True only for a platform-wide administrator.
+	PlatformAdmin *bool `json:"platformAdmin,omitempty"`
+	Projects      []struct {
 		CanManageScenes *bool  `json:"canManageScenes,omitempty"`
 		DisplayName     string `json:"displayName"`
 		ProjectId       string `json:"projectId"`
@@ -12570,7 +12576,10 @@ func ParseListWorkspacesResponse(rsp *http.Response) (*ListWorkspacesResponse, e
 		var dest []struct {
 			CanManage   *bool  `json:"canManage,omitempty"`
 			DisplayName string `json:"displayName"`
-			Projects    []struct {
+
+			// PlatformAdmin True only for a platform-wide administrator.
+			PlatformAdmin *bool `json:"platformAdmin,omitempty"`
+			Projects      []struct {
 				CanManageScenes *bool  `json:"canManageScenes,omitempty"`
 				DisplayName     string `json:"displayName"`
 				ProjectId       string `json:"projectId"`

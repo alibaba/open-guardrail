@@ -32,7 +32,8 @@ func (s *server) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
 		Projects []project `json:"projects"`
 		workspace.Entry
-		CanManage bool `json:"canManage"`
+		CanManage     bool `json:"canManage"`
+		PlatformAdmin bool `json:"platformAdmin"`
 	}
 	grants := make(map[string]bool)
 	managed := make(map[string]bool)
@@ -70,7 +71,7 @@ func (s *server) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
 		for _, p := range space.Projects {
 			projects = append(projects, project{p, admin || managed[p.ID]})
 		}
-		out = append(out, entry{projects, space, admin})
+		out = append(out, entry{Projects: projects, Entry: space, CanManage: admin, PlatformAdmin: platform})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

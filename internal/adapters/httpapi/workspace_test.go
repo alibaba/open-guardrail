@@ -104,6 +104,31 @@ func TestRegisteredWorkspaceIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, kind := range []string{"workspace", "platform"} {
+		id := "team-sandbox"
+		if kind == "platform" {
+			id = "platform"
+		}
+		actor := kind + "-admin"
+		if _, err := db.ExecContext(ctx, "INSERT INTO resource_admin(resource_type,resource_id,actor_id,created_by,created_at) VALUES($1,$2,$3,'test',CURRENT_TIMESTAMP)", kind, id, actor); err != nil {
+			t.Fatal(err)
+		}
+		res := call("GET", "/api/v1alpha1/workspaces", actor, "shared", "", "", nil)
+		expect(res, 200)
+		var spaces []struct {
+			WorkspaceID   string
+			CanManage     bool
+			PlatformAdmin bool
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &spaces); err != nil || len(spaces) == 0 {
+			t.Fatalf("invalid workspace response: %s", res.Body)
+		}
+		for _, space := range spaces {
+			if space.PlatformAdmin != (kind == "platform") || space.CanManage != (kind == "platform" || space.WorkspaceID == id) {
+				t.Fatalf("%s unexpected permissions: %+v", actor, space)
+			}
+		}
+	}
 	catalog := call("GET", "/api/v1alpha1/workspaces", "alice", "shared", "", "", nil)
 	expect(catalog, 200)
 	var entries []workspace.Entry
