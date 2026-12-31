@@ -1,12 +1,12 @@
 # Install the native preview
 
-You can upgrade directly from alpha.1 to beta.1.
-Read the [beta.1 release notes](releases/v0.1.0-beta.1.md) and
-[upgrade guide](upgrade-beta.1.md) before switching.
-
-This guide covers **v0.1.0-beta.1** (the current published release). The server,
+This guide covers **v0.1.0-beta.2** (the current published release). The server,
 CLI, and bundled `hook`, `pack`, and `mcp` plugins run directly on Linux or macOS
 without Go, Node.js, or Python. Optional Python demos need Python 3.9+.
+
+Upgrading from `v0.1.0-beta.1` or `v0.1.0-alpha.1`? Read the
+[beta.2 release notes](releases/v0.1.0-beta.2.md) and
+[upgrade guide](upgrade-beta.2.md) before switching.
 
 ## Quick install
 
@@ -17,7 +17,7 @@ curl -fsSL https://alibaba.github.io/open-guardrail/install.sh | sh
 ```
 
 The [installer](https://alibaba.github.io/open-guardrail/install.sh) defaults to
-`v0.1.0-beta.1`, downloads the matching native archive, and verifies its SHA-256
+`v0.1.0-beta.2`, downloads the matching native archive, and verifies its SHA-256
 against the same release's `SHA256SUMS`. It keeps the full package under
 `~/.local/share/open-guardrail/`, links `open-guardrail`, `guardrailctl`, and
 the bundled CLI plugins (`guardrailctl-hook`, `guardrailctl-pack`,
@@ -41,7 +41,7 @@ separate working directory before running it:
   cd "$(mktemp -d)" || exit 1
   curl -fsSL https://alibaba.github.io/open-guardrail/install.sh -o install.sh || exit 1
   less install.sh
-  sh install.sh v0.1.0-beta.1
+  sh install.sh v0.1.0-beta.2
 )
 ```
 
@@ -60,7 +60,7 @@ use the manual download below before installing.
 
 ## Download for your platform
 
-Open the [v0.1.0-beta.1 release downloads](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-beta.1).
+Open the [v0.1.0-beta.2 release downloads](https://github.com/alibaba/open-guardrail/releases/tag/v0.1.0-beta.2).
 Choose the native archive for macOS or Linux and amd64 or arm64, plus `SHA256SUMS`
 from the same release. Follow the
 [archive verification instructions](releases.md#check-and-try-a-downloaded-archive),
@@ -69,7 +69,7 @@ version parity offline with `./guardrailctl --client-version` and
 `for plugin in hook pack mcp; do ./guardrailctl "$plugin" --client-version; done`.
 
 For `pi` or DeepSeek Harness (DSH), also download the matching plugin
-installation archive (`openguardrail-agent-plugins-preview-0.1.0-beta.1-install.tar.gz`)
+installation archive (`openguardrail-agent-plugins-preview-0.1.0-beta.2-install.tar.gz`)
 from the same release and follow the [Agent plugin guide](plugin-trial.md).
 
 ## Try the cleanup demo
@@ -89,7 +89,7 @@ Ctrl-C to stop the trial and remove its temporary data.
 From the installed or extracted directory:
 
 ```sh
-open-guardrail serve --data-dir "$HOME/.local/state/open-guardrail/beta.1"
+open-guardrail serve --data-dir "$HOME/.local/state/open-guardrail/beta.2"
 ```
 
 The console and management API listen on `http://127.0.0.1:8080` using
