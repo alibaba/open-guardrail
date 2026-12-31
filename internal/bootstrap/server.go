@@ -23,7 +23,16 @@ import (
 
 var validInstanceID = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,128}$`)
 
+type ServeOptions struct {
+	// WrapHandler optionally wraps the API handler using the resolved public origin.
+	WrapHandler func(http.Handler, string) http.Handler
+}
+
 func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
+	return ServeWithOptions(ctx, c, logger, ServeOptions{})
+}
+
+func ServeWithOptions(ctx context.Context, c config.Config, logger *slog.Logger, opts ServeOptions) error {
 	instanceID := os.Getenv("OPEN_GUARDRAIL_INSTANCE_ID")
 	if instanceID != "" && !validInstanceID.MatchString(instanceID) {
 		return errors.New("invalid OPEN_GUARDRAIL_INSTANCE_ID")
@@ -54,6 +63,9 @@ func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
 	}
 	options.ModelSpecs, options.ModelRuns = spec.New(store.Specs()), runapp.New(store.Runs()).WithScenePlugins(scenePlugins(store.Specs()))
 	handler := httpapi.New(store, options)
+	if opts.WrapHandler != nil {
+		handler = opts.WrapHandler(handler, origin)
+	}
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
