@@ -36,19 +36,18 @@ alone does not enable it (Codex asks in `/hooks`; Cursor loads
 
 ### Cursor specifics
 
-The Cursor entry configures `"matcher": "git"` so non-Git shell commands pass
-through with no HTTP overhead, and sets `failClosed: true`: a crash, a
-timeout or invalid output blocks the command instead of letting it run. A block
-exits with status 2, which Cursor treats like `permission: deny`. Cursor delivers
+The Cursor entry omits a static `matcher` so both Git and non-Git direct rules
+reach the local checker (unmatched shell commands pass through locally with no
+HTTP overhead), and sets `failClosed: true`: a crash, a timeout or invalid
+output blocks the command instead of letting it run. A block exits with status
+2, which Cursor treats like `permission: deny`. Cursor delivers
 `{ "command", "cwd", "sandbox" }` on stdin; the checker reads the command and the
 working directory from it.
 
-Scope: direct `hook add` Git rules registered with `--agent cursor` are
-enforced for Cursor events (for example a `git push` rule); non-Git direct
-rules are not matched while `"matcher": "git"` is configured. Built-in
-ScenarioPack hook triggers such as `ocr-push-gate` declare only the
-`claude-code` and `codex` clients today, so pack-based Git gates do not run
-for Cursor events yet.
+Scope: direct `hook add` rules registered with `--agent cursor` (both Git and
+non-Git commands) are enforced for Cursor events. Built-in ScenarioPack hook
+triggers such as `ocr-push-gate` declare only the `claude-code` and `codex`
+clients today, so pack-based Git gates do not run for Cursor events yet.
 
 ## Troubleshooting
 

@@ -67,6 +67,10 @@ func TestPushBindsActualSourceAndRejectsExtraEffects(t *testing.T) {
 		"git push origin feature:refs/heads/main other:refs/heads/other",
 		"git push origin feature:refs/heads/main && echo finished",
 		"sh -c 'git push origin feature'", "git push --follow-tags origin feature",
+		"sh -c -- 'git push origin feature'", "bash -c -- 'git push origin feature'",
+		"bash --rcfile /dev/null -c 'git push origin feature'", "sh -o errexit -c 'git push origin feature'",
+		"dash -c 'git push origin feature'", "ksh -c 'git push origin feature'", "tcsh -c 'git push origin feature'",
+		"env -C echo git push origin feature",
 		"echo $(git push origin feature)", "echo \"$(git push origin feature)\"",
 
 		"timeout 30 git push origin feature", "nice -n 5 git push origin feature",
@@ -126,6 +130,7 @@ func TestPushRejectsSensitiveURLsWithoutEchoingThem(t *testing.T) {
 }
 
 func TestUnprotectedCommandDoesNotNeedRepositoryOrService(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	for _, command := range []string{"echo ordinary command", "echo 'git push'", "echo git push",
 		"printf '%s' 'git push'", ": git push", "MODE=ci echo git push", "git log --grep push",
 		`git log --grep "$query"`, `(git log --grep push)`, `git -C "$repo" status`,

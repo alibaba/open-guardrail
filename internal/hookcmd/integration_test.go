@@ -279,8 +279,45 @@ func TestHookEvaluateAndGateWithRealSQLite(t *testing.T) {
 	if code, _, _ := hook("check"); code != 2 {
 		t.Fatal("changed rules reused an old ALLOW")
 	}
+	if code, output, diagnostic := hook("eval"); code != 2 || !strings.Contains(output+diagnostic, "pack enable") {
+		t.Fatalf("hook eval must refuse to auto-publish drifted working-tree Spec: %d %s %s", code, output, diagnostic)
+	}
+	// Explicitly synchronizing the project Spec (as pack enable does) restores evaluation.
+	projectStore, err := pack.NewStore(repo, "project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	basePack, err := loadHookFixturePack("ocr-push-gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedProject, err := projectStore.ProjectPack(basePack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.SyncProjectScene(t.Context(), updatedProject); err != nil {
+		t.Fatal(err)
+	}
 	if code, output, diagnostic := hook("eval"); code != 0 {
-		t.Fatalf("review with changed rules failed: %s %s", output, diagnostic)
+		t.Fatalf("review with explicitly published rules failed: %s %s", output, diagnostic)
+	}
+	// Uncommitted working-tree .opencodereview/rule.json must not silently alter OCR selection.
+	ocrDir := filepath.Join(repo, ".opencodereview")
+	if err := os.MkdirAll(ocrDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ruleFile := filepath.Join(ocrDir, "rule.json")
+	if err := os.WriteFile(ruleFile, []byte(`{"exclude":["**/*"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, output, diagnostic := hook("check"); code != 2 || !strings.Contains(output+diagnostic, ".opencodereview/rule.json") {
+		t.Fatalf("uncommitted rule.json was accepted by check: %d %s %s", code, output, diagnostic)
+	}
+	if code, output, diagnostic := hook("eval"); code != 2 || !strings.Contains(output+diagnostic, ".opencodereview/rule.json") {
+		t.Fatalf("uncommitted rule.json was accepted by eval: %d %s %s", code, output, diagnostic)
+	}
+	if err := os.RemoveAll(ocrDir); err != nil {
+		t.Fatal(err)
 	}
 	second := t.TempDir()
 	p, err := loadHookFixturePack("ocr-push-gate")

@@ -132,6 +132,13 @@ func TestCursorSetupIsIdempotentVerifiesCurrentSetupAndUninstallPreservesEdits(t
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("expected 1 Cursor entry after initial setup: %v %v", entries, err)
 	}
+	cursorObj, ok := entries[0].(map[string]any)
+	if !ok || cursorObj["failClosed"] != true {
+		t.Fatalf("expected failClosed Cursor entry: %v", entries[0])
+	}
+	if _, hasMatcher := cursorObj["matcher"]; hasMatcher {
+		t.Fatalf("Cursor entry must not hardcode a static git matcher: %v", cursorObj)
+	}
 	hooks["beforeShellExecution"] = append([]any{map[string]any{"command": "user-owned-hook"}}, entries...)
 	hooks["afterFileEdit"] = []any{map[string]any{"command": "format.sh"}}
 	value["hooks"] = hooks

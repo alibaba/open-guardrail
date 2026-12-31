@@ -239,10 +239,20 @@ func TestInstallEvaluateAndGateWithRealSQLite(t *testing.T) {
 	if code, _, _ := hook("check"); code != 2 {
 		t.Fatal("changed rules reused an old ALLOW")
 	}
+	if code, output, diagnostic := hook("eval"); code != 2 || !strings.Contains(output+diagnostic, "pack enable") {
+		t.Fatalf("hook eval must refuse to auto-publish drifted project Spec: %d %s %s", code, output, diagnostic)
+	}
+	// Explicit pack enable publishes the updated project Spec.
+	{
+		var enableOut, enableDiag bytes.Buffer
+		if code := Main([]string{"enable", "ocr-push-gate", "--repo", repo, "--server", server, "--no-setup", "--format", "json"}, &enableOut, &enableDiag); code != 0 {
+			t.Fatalf("pack enable failed to publish updated Spec: %d %s %s", code, enableOut.String(), enableDiag.String())
+		}
+	}
 	var updatedResults []hookcmd.EvalResult
 	code, output, diagnostic = hook("eval")
 	if code != 0 || json.Unmarshal([]byte(output), &updatedResults) != nil || len(updatedResults) != 1 {
-		t.Fatalf("Spec synchronization failed: %s %s", output, diagnostic)
+		t.Fatalf("Spec evaluation after explicit publish failed: %s %s", output, diagnostic)
 	}
 	newRun, err := auditClient.Run(t.Context(), updatedResults[0].RunID)
 	if err != nil || newRun.SpecDigest == oldRun.SpecDigest || newRun.PolicyRevisionId == oldRun.PolicyRevisionId {

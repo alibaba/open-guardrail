@@ -391,6 +391,13 @@ func checkAction(ctx context.Context, o *options, command, cwd, tool string) err
 			continue
 		}
 		p = project
+		if p.Manifest.Evaluator.Type == "ocr" {
+			if err := verifyOCRSelectionClean(repo); err != nil {
+				blocked = append(blocked, p.Manifest.Metadata.Name+": "+err.Error())
+				policyOnly = false
+				continue
+			}
+		}
 		revision, err := client.CurrentRevision(ctx, p.SceneKey())
 		if err != nil {
 			blocked = append(blocked, p.Manifest.Metadata.Name+": "+err.Error())
@@ -522,7 +529,11 @@ func evaluatePack(ctx context.Context, client *localapi.Client, store *pack.Stor
 	if err != nil {
 		return result, err
 	}
-	revision, err := client.SyncProjectScene(ctx, p)
+	revision, err := client.EnsureScene(ctx, p)
+	if errors.Is(err, localapi.ErrSceneSpecConflict) {
+		return result, fmt.Errorf("project Spec %s differs from active Policy Revision %s; review the diff and run `guardrailctl pack enable %s --repo %s` to publish it",
+			p.ProjectSpecPath(), revision.Id, p.Manifest.Metadata.Name, quote(store.Repo))
+	}
 	if err != nil {
 		return result, err
 	}
@@ -536,6 +547,9 @@ func evaluatePack(ctx context.Context, client *localapi.Client, store *pack.Stor
 	}
 	var selection pack.OCRSelection
 	if p.Manifest.Evaluator.Type == "ocr" {
+		if err := verifyOCRSelectionClean(store.Repo); err != nil {
+			return result, err
+		}
 		selection, err = pack.ReadOCRSelection(store.Repo)
 		if err != nil {
 			return result, err
@@ -624,4 +638,35 @@ func finishEvaluation(ctx context.Context, client evaluationRunClient, runID, cr
 	readContext, cancelRead := context.WithTimeout(finalize, 12*time.Second)
 	defer cancelRead()
 	return client.Run(readContext, runID)
+}
+
+// Reject uncommitted, untracked, gitignored, or index-hidden
+// (skip-worktree / assume-unchanged) .opencodereview/rule.json edits so
+// working-tree changes cannot silently exclude files from OCR review.
+func verifyOCRSelectionClean(repo string) error {
+	path := filepath.Join(repo, ".opencodereview", "rule.json")
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return errors.New("cannot inspect .opencodereview/rule.json")
+	}
+	status, err := gitOutput(repo, "status", "--porcelain", "--ignored", "--", ".opencodereview/rule.json")
+	if err != nil {
+		return errors.New("cannot verify .opencodereview/rule.json Git status")
+	}
+	if status != "" {
+		return errors.New(".opencodereview/rule.json has uncommitted or ignored local changes; commit or remove it before running OCR gates")
+	}
+	headBlob, err := gitOutput(repo, "rev-parse", "--verify", "HEAD:.opencodereview/rule.json")
+	if err != nil {
+		return errors.New(".opencodereview/rule.json is not committed in HEAD; commit or remove it before running OCR gates")
+	}
+	worktreeBlob, err := gitOutput(repo, "hash-object", "--", ".opencodereview/rule.json")
+	if err != nil {
+		return errors.New("cannot hash working-tree .opencodereview/rule.json")
+	}
+	if worktreeBlob != headBlob {
+		return errors.New(".opencodereview/rule.json differs from HEAD (possible skip-worktree or assume-unchanged modification); commit or revert it before running OCR gates")
+	}
+	return nil
 }
