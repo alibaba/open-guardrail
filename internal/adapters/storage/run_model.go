@@ -784,51 +784,27 @@ func (s *Runs) Overview(ctx context.Context, scope runapp.Scope) (runapp.Overvie
 // ListPolicyRuns pages by (created_at,id); overdue OPEN rows are selected as
 // EXPIRED and then persisted before a page is returned. Ordinary pages use
 // one read query; overdue rows share one transaction for their transitions.
-func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string, now int64) ([]runapp.PolicyRunSummary, bool, error) {
+func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, filter runapp.RunFilter, limit int, cursorAt int64, cursorID string, now int64) ([]runapp.PolicyRunSummary, bool, error) {
 	if limit < 1 || limit > 100 {
 		return nil, false, runapp.ErrInvalid
 	}
-	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
-		return nil, false, runapp.ErrInvalid
+	if err := filter.Validate(); err != nil {
+		return nil, false, err
 	}
-	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
-		return nil, false, runapp.ErrInvalid
+	q := s.policyRunQuery(scope, filter, now)
+	created, key := "gr.created_at", "gr.run_id"
+	if filter.ReferenceKind != "" {
+		created, key = "rr.run_created_at", "rr.run_key"
 	}
-	from := policyRunFrom
-	where := ""
-	scopeWhere := "EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL) AND gr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND gr.project_id=(SELECT id FROM project WHERE project_id=$2)"
-	order := "gr.created_at DESC,gr.run_id DESC"
-	limitPlaceholder := "$21"
-	resultCheck, resultTime, resultValue := "$16", "$17", "$18"
-	enforcementCheck, enforcementValue := "$19", "$20"
-	cursorCreated, cursorKey := "gr.created_at", "gr.run_id"
-	if referenceKind != "" {
-		from = " FROM run_reference rr JOIN guardrail_run gr ON gr.id=rr.run_id" + policyRunJoins
-		scopeWhere = "EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL) AND rr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND rr.project_id=(SELECT id FROM project WHERE project_id=$2)"
-		where = " AND rr.ref_kind=$16 AND rr.ref_id=$17"
-		order = "rr.run_created_at DESC,rr.run_key DESC"
-		limitPlaceholder = "$23"
-		resultCheck, resultTime, resultValue = "$18", "$19", "$20"
-		enforcementCheck, enforcementValue = "$21", "$22"
-		cursorCreated, cursorKey = "rr.run_created_at", "rr.run_key"
+	if cursorAt != 0 {
+		at := s.driver.storedTime(cursorAt)
+		q.where += " AND (" + created + "<" + q.bind(at) + " OR (" + created + "=" + q.bind(at) + " AND " + key + "<" + q.bind(cursorID) + "))"
 	}
-	// Use one argument per placeholder occurrence for positional-binding adapters.
 	query := `SELECT gr.run_id,gr.business_id,gr.scene_key,p.policy_id,pr.policy_revision_id,gr.spec_digest,gr.status,gr.enforcement,
  gr.change_set_digest,gr.run_ttl_seconds,gr.deadline_at,gr.latest_submission_no,
- fs.submission_id,gr.created_at,gr.finished_at,gr.expired_at,gr.result_verdict,gr.decision_verdict,gr.decision_expires_at,gr.created_by` + from + `
- WHERE ` + scopeWhere + `
- AND ($3='' OR gr.scene_key=$4)
- AND ($5='' OR gr.business_id=$6)
- AND ($7='' OR (CASE WHEN gr.status='OPEN' AND gr.deadline_at<=$8 THEN 'EXPIRED' ELSE gr.status END)=$9)
-	AND ($10='' OR gr.created_by=$11)
-	AND ($12=0 OR ` + cursorCreated + `<$13 OR (` + cursorCreated + `=$14 AND ` + cursorKey + `<$15))
-	` + where + ` AND (` + resultCheck + `='' OR (CASE WHEN gr.status='OPEN' AND gr.deadline_at<=` + resultTime + ` THEN 'UNKNOWN' ELSE gr.result_verdict END)=` + resultValue + `) AND (` + enforcementCheck + `='' OR gr.enforcement=` + enforcementValue + `) ORDER BY ` + order + ` LIMIT ` + limitPlaceholder
-	args := []any{scope.WorkspaceID, scope.ProjectID, sceneKey, sceneKey, businessID, businessID, status, s.driver.storedTime(now), status, createdBy, createdBy, cursorAt, s.driver.storedTime(cursorAt), s.driver.storedTime(cursorAt), cursorID}
-	if referenceKind != "" {
-		args = append(args, referenceKind, referenceID)
-	}
-	args = append(args, result, s.driver.storedTime(now), result, enforcement, enforcement, limit+1)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+ fs.submission_id,gr.created_at,gr.finished_at,gr.expired_at,gr.result_verdict,gr.decision_verdict,gr.decision_expires_at,gr.created_by` + q.from + policyRunJoins + " WHERE " + q.where +
+		" ORDER BY " + created + " DESC," + key + " DESC LIMIT " + q.bind(limit+1)
+	rows, err := s.db.QueryContext(ctx, query, q.args...)
 	if err != nil {
 		return nil, false, runError(err)
 	}
@@ -891,52 +867,56 @@ func (s *Runs) ListPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey,
 
 // CountPolicyRuns uses the same scope, live Scene and effective verdict rules as
 // ListPolicyRuns, without loading payloads or walking cursor pages.
-func (s *Runs) CountPolicyRuns(ctx context.Context, scope runapp.Scope, sceneKey, businessID, status, result, enforcement, createdBy, referenceKind, referenceID string, now int64) (int64, error) {
-	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
-		return 0, runapp.ErrInvalid
+func (s *Runs) CountPolicyRuns(ctx context.Context, scope runapp.Scope, filter runapp.RunFilter, now int64) (int64, error) {
+	if err := filter.Validate(); err != nil {
+		return 0, err
 	}
-	if enforcement != "" && !spec.ValidEnforcement(enforcement) {
-		return 0, runapp.ErrInvalid
+	q := s.policyRunQuery(scope, filter, now)
+	var total int64
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*)"+q.from+" WHERE "+q.where, q.args...).Scan(&total)
+	return total, runError(err)
+}
+
+type policyRunQuery struct {
+	from, where string
+	args        []any
+}
+
+// Each occurrence needs its own argument on positional-binding drivers.
+func (q *policyRunQuery) bind(value any) string {
+	q.args = append(q.args, value)
+	return fmt.Sprintf("$%d", len(q.args))
+}
+
+func (s *Runs) policyRunQuery(scope runapp.Scope, f runapp.RunFilter, now int64) policyRunQuery {
+	q := policyRunQuery{from: " FROM guardrail_run gr"}
+	alias := "gr"
+	if f.ReferenceKind != "" {
+		q.from = " FROM run_reference rr JOIN guardrail_run gr ON gr.id=rr.run_id"
+		alias = "rr"
 	}
-	from := " FROM guardrail_run gr"
-	where := "gr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND gr.project_id=(SELECT id FROM project WHERE project_id=$2)"
-	if referenceKind != "" {
-		from = " FROM run_reference rr JOIN guardrail_run gr ON gr.id=rr.run_id"
-		where = "rr.workspace_id=(SELECT id FROM workspace WHERE workspace_id=$1) AND rr.project_id=(SELECT id FROM project WHERE project_id=$2) AND rr.ref_kind=$3 AND rr.ref_id=$4"
-	}
-	args := []any{scope.WorkspaceID, scope.ProjectID}
-	if referenceKind != "" {
-		args = append(args, referenceKind, referenceID)
-	}
+	q.where = alias + ".workspace_id=(SELECT id FROM workspace WHERE workspace_id=" + q.bind(scope.WorkspaceID) + ") AND " +
+		alias + ".project_id=(SELECT id FROM project WHERE project_id=" + q.bind(scope.ProjectID) + ")"
+	q.where += " AND EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL)"
 	add := func(column, value string) {
 		if value != "" {
-			args = append(args, value)
-			where += fmt.Sprintf(" AND %s=$%d", column, len(args))
+			q.where += " AND " + column + "=" + q.bind(value)
 		}
 	}
-	add("gr.scene_key", sceneKey)
-	add("gr.business_id", businessID)
-	add("gr.enforcement", enforcement)
-	add("gr.created_by", createdBy)
-	if status != "" || result != "" {
-		args = append(args, s.driver.storedTime(now))
-		overdue := fmt.Sprintf("gr.status='OPEN' AND gr.deadline_at<=$%d", len(args))
-		// Each placeholder occurs once, including for positional-binding drivers.
-		if status != "" {
-			add("(CASE WHEN "+overdue+" THEN 'EXPIRED' ELSE gr.status END)", status)
-		}
-		if result != "" {
-			if status != "" {
-				args = append(args, s.driver.storedTime(now))
-				overdue = fmt.Sprintf("gr.status='OPEN' AND gr.deadline_at<=$%d", len(args))
-			}
-			add("(CASE WHEN "+overdue+" THEN 'UNKNOWN' ELSE gr.result_verdict END)", result)
-		}
+	add("rr.ref_kind", f.ReferenceKind)
+	add("rr.ref_id", f.ReferenceID)
+	add("gr.scene_key", f.SceneKey)
+	add("gr.business_id", f.BusinessID)
+	add("gr.enforcement", f.Enforcement)
+	add("gr.created_by", f.CreatedBy)
+	overdue := func() string { return "gr.status='OPEN' AND gr.deadline_at<=" + q.bind(s.driver.storedTime(now)) }
+	if f.Status != "" {
+		add("(CASE WHEN "+overdue()+" THEN 'EXPIRED' ELSE gr.status END)", f.Status)
 	}
-	where += " AND EXISTS (SELECT 1 FROM scene s WHERE s.workspace_id=gr.workspace_id AND s.project_id=gr.project_id AND s.scene_key=gr.scene_key AND s.deleted_at IS NULL)"
-	var total int64
-	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*)"+from+" WHERE "+where, args...).Scan(&total)
-	return total, runError(err)
+	if f.Result != "" {
+		add("(CASE WHEN "+overdue()+" THEN 'UNKNOWN' ELSE gr.result_verdict END)", f.Result)
+	}
+	return q
 }
 
 // GetRunPolicyRevision returns the Spec content frozen when this Run was created.

@@ -97,8 +97,11 @@ func TestSceneSoftDeleteHidesAssociatedRecords(t *testing.T) {
 			if _, err := specs.GetPolicyRevision(ctx, scope, initialized.Revision.ID); !errors.Is(err, spec.ErrNotFound) {
 				t.Fatalf("revision detail: %v", err)
 			}
-			if page, _, err := runs.ListPolicyRuns(ctx, runScope, "", "", "", "", "", "", "", "", 20, 0, "", 1000); err != nil || len(page) != 0 {
+			if page, _, err := runs.ListPolicyRuns(ctx, runScope, runapp.RunFilter{}, 20, 0, "", 1000); err != nil || len(page) != 0 {
 				t.Fatalf("runs=%v err=%v", page, err)
+			}
+			if total, err := runs.CountPolicyRuns(ctx, runScope, runapp.RunFilter{}, 1000); err != nil || total != 0 {
+				t.Fatalf("run count=%d err=%v", total, err)
 			}
 			if _, err := runs.GetPolicyRun(ctx, runScope, run.ID); !errors.Is(err, runapp.ErrNotFound) {
 				t.Fatalf("run detail: %v", err)

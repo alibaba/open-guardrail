@@ -65,7 +65,7 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 			t.Fatalf("SQLite run time is not stored in the local timezone: %q %v", stored, err)
 		}
 	}
-	filtered, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "OPEN", "", "", "", "repo", "org/payment", 1, 0, "", 1000)
+	filtered, more, err := store.Runs().ListPolicyRuns(ctx, scope, runapp.RunFilter{SceneKey: "recovery", Status: "OPEN", ReferenceKind: "repo", ReferenceID: "org/payment"}, 1, 0, "", 1000)
 	if err != nil || more || len(filtered) != 1 || filtered[0].ID != run.ID || len(filtered[0].References) != 2 {
 		t.Fatalf("filtered=%+v more=%v err=%v", filtered, more, err)
 	}
@@ -96,24 +96,7 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	}
 	otherScope := scope
 	otherScope.ProjectID = "other"
-	for _, test := range []struct {
-		name, scene, status, result, creator, kind, id string
-		scope                                          runapp.Scope
-		now, want                                      int64
-	}{
-		{name: "all", scope: scope, now: 1000, want: 1},
-		{name: "reference and creator", scope: scope, scene: "recovery", status: "OPEN", creator: scope.ActorID, kind: "repo", id: "org/payment", now: 1000, want: 1},
-		{name: "other creator", scope: scope, creator: "someone-else", now: 1000},
-		{name: "other project", scope: otherScope, now: 1000},
-		{name: "expired effective verdict", scope: scope, status: "EXPIRED", result: "UNKNOWN", now: 87401, want: 1},
-		{name: "expired no longer open", scope: scope, status: "OPEN", now: 87401},
-	} {
-		total, err := store.Runs().CountPolicyRuns(ctx, test.scope, test.scene, "", test.status, test.result, "", test.creator, test.kind, test.id, test.now)
-		if err != nil || total != test.want {
-			t.Fatalf("count %s = %d, want %d: %v", test.name, total, test.want, err)
-		}
-	}
-	if items, _, err := store.Runs().ListPolicyRuns(ctx, otherScope, "", "", "", "", "", "", "repo", "org/payment", 10, 0, "", 1000); err != nil || len(items) != 0 {
+	if items, _, err := store.Runs().ListPolicyRuns(ctx, otherScope, runapp.RunFilter{ReferenceKind: "repo", ReferenceID: "org/payment"}, 10, 0, "", 1000); err != nil || len(items) != 0 {
 		t.Fatalf("cross-project references=%+v err=%v", items, err)
 	}
 	explicit := in
@@ -217,15 +200,15 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	if err := store.db.QueryRowContext(ctx, "SELECT result_verdict,decision_verdict FROM guardrail_run WHERE run_id=$1", run.ID).Scan(&result, &decision); err != nil || result != "PASS" || decision != "ALLOW" {
 		t.Fatalf("result=%s decision=%s err=%v", result, decision, err)
 	}
-	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "FINISHED", "", "", scope.ActorID, "", "", 10, 0, "", 1005)
+	page, more, err := store.Runs().ListPolicyRuns(ctx, scope, runapp.RunFilter{SceneKey: "recovery", Status: "FINISHED", CreatedBy: scope.ActorID}, 10, 0, "", 1005)
 	if err != nil || more || len(page) != 1 || page[0].ID != run.ID || page[0].Decision == nil || *page[0].Decision != "ALLOW" {
 		t.Fatalf("finished page=%+v more=%v err=%v", page, more, err)
 	}
-	matching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "PASS", "", "", "", "", 10, 0, "", 1005)
+	matching, _, err := store.Runs().ListPolicyRuns(ctx, scope, runapp.RunFilter{SceneKey: "recovery", Result: "PASS"}, 10, 0, "", 1005)
 	if err != nil || len(matching) != 1 || matching[0].ID != run.ID {
 		t.Fatalf("PASS filter=%+v err=%v", matching, err)
 	}
-	notMatching, _, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", "", "", "BLOCKED", "", "", "", "", 10, 0, "", 1005)
+	notMatching, _, err := store.Runs().ListPolicyRuns(ctx, scope, runapp.RunFilter{SceneKey: "recovery", Result: "BLOCKED"}, 10, 0, "", 1005)
 	if err != nil || len(notMatching) != 0 {
 		t.Fatalf("BLOCKED filter=%+v err=%v", notMatching, err)
 	}
@@ -237,8 +220,58 @@ func testPolicyRunSubmissionTransactionsBackend(t *testing.T, store *Store) {
 	if err != nil || !created || another.ID == run.ID {
 		t.Fatalf("new key must create a separate Run: %v", err)
 	}
-	byBusinessID, more, err := store.Runs().ListPolicyRuns(ctx, scope, "recovery", in.BusinessID, "", "", "", "", "", "", 10, 0, "", 1006)
+	byBusinessID, more, err := store.Runs().ListPolicyRuns(ctx, scope, runapp.RunFilter{SceneKey: "recovery", BusinessID: in.BusinessID}, 10, 0, "", 1006)
 	if err != nil || more || len(byBusinessID) != 2 || byBusinessID[0].ID != another.ID || byBusinessID[1].ID != run.ID || byBusinessID[0].BusinessID == nil || *byBusinessID[0].BusinessID != in.BusinessID {
 		t.Fatalf("business page=%+v more=%v err=%v", byBusinessID, more, err)
+	}
+
+	for _, tc := range []struct {
+		name      string
+		scope     runapp.Scope
+		filter    runapp.RunFilter
+		now, want int64
+	}{
+		{"all", scope, runapp.RunFilter{}, 1006, 3},
+		{"reference cursor", scope, runapp.RunFilter{ReferenceKind: "repo", ReferenceID: "org/payment"}, 1006, 3},
+		{"business", scope, runapp.RunFilter{BusinessID: in.BusinessID}, 1006, 2},
+		{"open", scope, runapp.RunFilter{SceneKey: "recovery", Status: "OPEN", CreatedBy: scope.ActorID}, 1006, 2},
+		{"finished", scope, runapp.RunFilter{SceneKey: "recovery", BusinessID: in.BusinessID, Status: "FINISHED", Result: "PASS", Enforcement: run.Enforcement, CreatedBy: scope.ActorID, ReferenceKind: "repo", ReferenceID: "org/payment"}, 1006, 1},
+		{"blocked", scope, runapp.RunFilter{Result: "BLOCKED"}, 1006, 0},
+		{"other creator", scope, runapp.RunFilter{CreatedBy: "someone-else"}, 1006, 0},
+		{"other project", otherScope, runapp.RunFilter{}, 1006, 0},
+		{"open at deadline", scope, runapp.RunFilter{Status: "OPEN"}, 87400, 1},
+		{"effective expiry", scope, runapp.RunFilter{Status: "EXPIRED", Result: "UNKNOWN", ReferenceKind: "repo", ReferenceID: "org/payment"}, 87400, 1},
+		{"persisted expiry", scope, runapp.RunFilter{Status: "EXPIRED"}, 87400, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Count first: List persists overdue runs as it walks each page.
+			total, err := store.Runs().CountPolicyRuns(ctx, tc.scope, tc.filter, tc.now)
+			if err != nil || total != tc.want {
+				t.Fatalf("count=%d want=%d err=%v", total, tc.want, err)
+			}
+			var at int64
+			var id string
+			seen := map[string]bool{}
+			for {
+				page, more, err := store.Runs().ListPolicyRuns(ctx, tc.scope, tc.filter, 1, at, id, tc.now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(page) == 0 && !more {
+					break
+				}
+				if len(page) != 1 || seen[page[0].ID] {
+					t.Fatalf("unexpected page: %+v", page)
+				}
+				at, id = page[0].CreatedAt, page[0].ID
+				seen[id] = true
+				if !more {
+					break
+				}
+			}
+			if int64(len(seen)) != total {
+				t.Fatalf("listed %d distinct runs, count=%d", len(seen), total)
+			}
+		})
 	}
 }
